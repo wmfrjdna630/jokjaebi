@@ -10,19 +10,41 @@
 - `web/` 소스를 수정한 뒤 단일 파일을 다시 만들려면 PowerShell에서 `.\scripts\build-standalone-web.ps1`을 실행하면 됩니다.
 - 안드로이드 빌드를 실행하면 `app/build/outputs/web/족제비가계부.html`과 `dist/족제비가계부.html`이 자동으로 갱신됩니다.
 
-## Android APK + Web 동시 빌드
+## Android APK (실사용 / 테스트용 분리) + Web 빌드
+
+안드로이드 앱은 `prod`(실사용)와 `dev`(테스트용) 두 가지 Flavor로 분리되어 있어, **한 핸드폰에 두 앱을 동시에 설치**하고 저장소(`ledger.json`)와 고정비 알림을 완전히 독립적으로 사용할 수 있습니다.
+
+| 구분 | Flavor | 패키지 ID (`applicationId`) | 앱 이름 | 용도 |
+| --- | --- | --- | --- | --- |
+| **실사용** | `prod` | `com.jokjebi.calendarbudget` | `족제비 가계부` | 실제 데이터 기록 (`main` 브랜치 기준) |
+| **테스트용** | `dev` | `com.jokjebi.calendarbudget.dev` | `족제비 가계부 (테스트)` | 새 기능·버그 테스트 (`develop` 브랜치 기준, 파란 아이콘·상단 `TEST` 배지) |
 
 1. Android Studio에서 `jokjaebi` 프로젝트를 엽니다. SDK Manager에서 **Android 16 (API 36)**과 **Android SDK Build-Tools 35.0.0**을 설치합니다.
 2. 명령줄에서는 JDK 17 이상을 사용하고 `ANDROID_HOME`을 SDK 경로로 지정합니다.
-3. Windows PowerShell에서 다음 명령을 실행합니다.
+3. Windows PowerShell에서 용도에 맞게 빌드합니다.
 
    ```powershell
-   .\gradlew.bat :app:clean testDebugUnitTest lintDebug assembleDebug
+   # 테스트용 APK 빌드 (develop 브랜치)
+   .\gradlew.bat :app:testDevDebugUnitTest :app:assembleDevDebug
+
+   # 실사용 APK 빌드 (main 브랜치)
+   .\gradlew.bat :app:testProdDebugUnitTest :app:lintProdDebug :app:assembleProdDebug
+
+   # 실사용 + 테스트용 동시 빌드
+   .\gradlew.bat :app:clean :app:testProdDebugUnitTest :app:assembleProdDebug :app:assembleDevDebug
    ```
 
-4. 빌드가 끝나면 두 가지 결과물이 함께 생성됩니다.
-   - **Android APK**: `app/build/outputs/apk/debug/app-debug.apk`
-   - **단일 Web 파일**: `app/build/outputs/web/족제비가계부.html` (`dist/족제비가계부.html`)
+4. 빌드가 끝나면 아래 경로에 결과물이 생성됩니다.
+   - **실사용 Android APK**: `app/build/outputs/apk/prod/debug/app-prod-debug.apk`
+   - **테스트용 Android APK**: `app/build/outputs/apk/dev/debug/app-dev-debug.apk`
+   - **Play Store 출시용 AAB**: `.\gradlew.bat :app:bundleProdRelease` → `app/build/outputs/bundle/prodRelease/app-prod-release.aab`
+   - **단일 Web 파일 (테스트용)**: `app/build/outputs/web/족제비가계부.html` (`dist/족제비가계부.html`)
+
+## Git 브랜치·커밋 규칙
+
+- `main`: **배포·실사용 전용** 브랜치 (`prod` 빌드 기준)
+- `develop`: **개발·테스트 전용** 브랜치 (`dev` 빌드 기준)
+- 자세한 브랜치 운영·커밋 메시지·푸시 규칙은 [GIT_WORKFLOW.md](./GIT_WORKFLOW.md)를 참고하세요.
 
 ## 기존 기록과 백업
 
