@@ -17,7 +17,7 @@ import java.time.ZonedDateTime
 
 internal object AlarmScheduler {
     const val CHANNEL_ID = "fixed_expense_reminders"
-    const val ACTION_REMINDER = "com.jokjebi.calendarbudget.ACTION_REMINDER"
+    val ACTION_REMINDER: String = "${BuildConfig.APPLICATION_ID}.ACTION_REMINDER"
     const val EXTRA_TRIGGER_DATE = "trigger_date"
     private const val REQUEST_CODE = 1001
     private val SEOUL: ZoneId = ZoneId.of("Asia/Seoul")
@@ -90,11 +90,12 @@ internal object AlarmScheduler {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
+        val appName = context.getString(R.string.app_name)
         val notifications = ledger.collectNotifications(triggerDate)
         for (item in notifications) {
             val notification = Notification.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ledger_icon)
-                .setContentTitle("족제비 가계부 · 고정비 알림")
+                .setContentTitle("$appName · 고정비 알림")
                 .setContentText(item.text)
                 .setStyle(Notification.BigTextStyle().bigText(item.text))
                 .setAutoCancel(true)

@@ -10,6 +10,7 @@
 
   const bridge = global.JokjebiAndroid || null;
   const isAndroidApp = Boolean(bridge);
+  const isTestBuild = Boolean(isAndroidApp && typeof bridge.isTestBuild === 'function' && bridge.isTestBuild());
 
   const state = {
     ledger: L.createEmptyLedger(),
@@ -39,6 +40,14 @@
 
   if (!isAndroidApp) {
     document.body.classList.add('is-desktop-shell');
+  }
+  if (isTestBuild) {
+    document.body.classList.add('is-test-build');
+    const badge = document.createElement('span');
+    badge.className = 'env-badge';
+    badge.textContent = 'TEST';
+    els.brandBtn.appendChild(badge);
+    els.brandBtn.setAttribute('aria-label', '족제비 가계부 테스트용, 달력으로 이동');
   }
 
   function loadDismissedBanners() {

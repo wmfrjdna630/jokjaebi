@@ -137,6 +137,24 @@ body.is-desktop-shell .app-shell {
   text-overflow: ellipsis;
 }
 
+.env-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: #23496d;
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  line-height: 1.2;
+  flex-shrink: 0;
+}
+
+body.is-test-build .app-header {
+  border-top: 3px solid #23496d;
+}
+
 .nav-tabs {
   display: flex;
   align-items: center;
@@ -3209,6 +3227,7 @@ body.is-desktop-shell .app-shell {
 
   const bridge = global.JokjebiAndroid || null;
   const isAndroidApp = Boolean(bridge);
+  const isTestBuild = Boolean(isAndroidApp && typeof bridge.isTestBuild === 'function' && bridge.isTestBuild());
 
   const state = {
     ledger: L.createEmptyLedger(),
@@ -3238,6 +3257,14 @@ body.is-desktop-shell .app-shell {
 
   if (!isAndroidApp) {
     document.body.classList.add('is-desktop-shell');
+  }
+  if (isTestBuild) {
+    document.body.classList.add('is-test-build');
+    const badge = document.createElement('span');
+    badge.className = 'env-badge';
+    badge.textContent = 'TEST';
+    els.brandBtn.appendChild(badge);
+    els.brandBtn.setAttribute('aria-label', '족제비 가계부 테스트용, 달력으로 이동');
   }
 
   function loadDismissedBanners() {
