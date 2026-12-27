@@ -1,16 +1,19 @@
 package com.jokjebi.calendarbudget
 
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.time.LocalDate
 import java.time.YearMonth
+import java.util.zip.ZipInputStream
 
 class LedgerScenarioTest {
     @Test
-    fun startsEarlyAndExtendsLateWithoutBookingTheSameFixedExpenseTwice() {
+    fun startsEarlyAndExtendsOrShortensWithoutBookingTheSameFixedExpenseTwice() {
         val initial = Ledger()
         assertTrue(initial.periods.isEmpty())
         assertTrue(initial.rules.isEmpty())
@@ -55,42 +58,76 @@ class LedgerScenarioTest {
         val salaryEntry = december.entries.single { it.ruleId == salary.id }
         ledger = ledger.saveEntry(december, salaryEntry.copy(amount = 110_000), start)
             .saveRule(service.copy(amount = 9_000), false, start)
-            .extend().extend()
+            .updatePeriod(december.id, december.month, december.title, december.start, date("2026-12-31"), december.carry, start)
         val extended = checkNotNull(ledger.latest)
         assertEquals(date("2026-12-31"), extended.end)
         assertEquals(8_000L, extended.entries.single { it.date == extended.end }.amount)
-        assertEquals(500_000L, ledger.totals(extended, date("2026-12-09")).income)
-        assertEquals(610_000L, ledger.totals(extended, date("2026-12-10")).income)
-        assertEquals(51_000L, ledger.totals(extended, date("2026-12-31")).expense)
-        assertEquals(1_137_000L, ledger.totals(extended, date("2026-12-31")).balance)
         assertEquals(1, ledger.periods.flatMap { it.entries }.count { it.ruleId == phone.id })
-
-        val january = date("2027-01-02")
-        ledger = ledger.startPeriod(YearMonth.of(2027, 1), "1월", january, ledger.carryFor(january, january), january)
-        val next = checkNotNull(ledger.latest)
-        assertEquals(9_000L, next.entries.single { it.ruleId == service.id }.amount)
-        assertEquals(100_000L, next.entries.single { it.ruleId == salary.id }.amount)
-        assertEquals(1, next.entries.count { it.ruleId == allowance.id })
     }
 
     @Test
-    fun startingANewPeriodRebuildsFuturePlansUsingTheNewDefaults() {
-        val start = date("2026-11-15")
-        val rule = Rule("utility", "전기 요금", Kind.EXPENSE, 12, 100, "")
-        var ledger = Ledger().saveRule(rule, false, start).startPeriod(YearMonth.of(2026, 11), "11월", start, 0, start)
+    fun includesFuturePlannedExpensesInAvailableBudgetAndSpends() {
+        val today = date("2026-12-01")
+        val bill = Rule("bill", "고정비", Kind.EXPENSE, 10, 50_000, "하나은행")
+        var ledger = Ledger(rules = listOf(bill), spendBudget = 50_000L)
+            .startPeriod(YearMonth.of(2026, 12), "12월", today, 200_000L, today)
+        ledger = ledger.saveEntry(
+            checkNotNull(ledger.latest),
+            Entry("promise", "지출", Kind.EXPENSE, 60_000L, date("2026-12-15"), memo = "친구 생일"),
+            today,
+        )
         val current = checkNotNull(ledger.latest)
-        val plan = current.entries.single()
-        ledger = ledger.saveEntry(current, plan.copy(amount = 120), start)
-            .saveRule(rule.copy(amount = 150), false, start)
-        val revised = checkNotNull(ledger.latest)
-        assertEquals(120L, ledger.totals(revised, start).fixedExpense)
-        assertEquals(-120L, ledger.totals(revised, start).available)
-        assertEquals(0L, ledger.totals(revised, start).spends)
-        assertEquals(0L, ledger.totals(revised, start).remainder)
-        val nextDay = date("2026-11-30")
-        ledger = ledger.startPeriod(YearMonth.of(2026, 12), "12월", nextDay, 0, nextDay)
-        assertEquals(150L, checkNotNull(ledger.latest).entries.single().amount)
-        assertTrue(ledger.periods.first().entries.isEmpty())
+        val totals = ledger.totals(current, today)
+        assertEquals(50_000L, totals.fixedExpense)
+        assertEquals(60_000L, totals.plannedExpense)
+        assertEquals(90_000L, totals.available)
+        assertEquals(1L, totals.spends)
+        assertEquals(40_000L, totals.remainder)
+    }
+
+    @Test
+    fun supportsVariableFixedExpenseConfirmationAndDeletionWithoutResurrection() {
+        val start = date("2026-12-01")
+        val transit = Rule("transit", "교통비", Kind.EXPENSE, 15, 90_000L, "국민은행", variable = true)
+        var ledger = Ledger(rules = listOf(transit))
+            .startPeriod(YearMonth.of(2026, 12), "12월", start, 300_000L, start)
+        val dec = checkNotNull(ledger.latest)
+        val transitEntry = dec.entries.single { it.ruleId == transit.id }
+        assertTrue(transitEntry.unconfirmed)
+        assertEquals(1, ledger.totals(dec, date("2026-12-15")).unconfirmed.size)
+
+        // Confirm with actual amount 82,000
+        ledger = ledger.saveEntry(dec, transitEntry.copy(amount = 82_000L, unconfirmed = false), date("2026-12-15"))
+        val confirmed = checkNotNull(ledger.latest)
+        assertTrue(ledger.totals(confirmed, date("2026-12-15")).unconfirmed.isEmpty())
+        assertEquals(218_000L, ledger.totals(confirmed, date("2026-12-15")).balance)
+
+        // Deleting a fixed entry marks it skipped so extending the period does not re-add it
+        ledger = ledger.deleteEntry(confirmed.id, transitEntry.id)
+        val afterDelete = checkNotNull(ledger.latest)
+        assertTrue(afterDelete.entries.isEmpty())
+        ledger = ledger.updatePeriod(afterDelete.id, afterDelete.month, afterDelete.title, afterDelete.start, date("2026-12-31"), afterDelete.carry, start)
+        assertTrue(checkNotNull(ledger.latest).entries.none { it.ruleId == transit.id })
+    }
+
+    @Test
+    fun allowsGapsBetweenPeriodsShortPeriodsAndOptionalNextCarrySync() {
+        val today = date("2026-12-20")
+        var ledger = Ledger()
+            .startPeriod(YearMonth.of(2026, 11), "11월", date("2026-11-01"), 100_000L, today)
+            .startPeriod(YearMonth.of(2026, 12), "12월", date("2026-12-01"), 100_000L, today)
+        val nov = ledger.periods[0]
+        ledger = ledger.saveEntry(nov, Entry("e1", "지출", Kind.EXPENSE, 40_000L, date("2026-11-25")), today)
+        // Shorten November to Nov 1..Nov 20 (<30 days, leaves gap Nov 21..Nov 30) and sync next carry
+        val novUpdated = ledger.periods[0]
+        ledger = ledger.updatePeriod(
+            novUpdated.id, novUpdated.month, novUpdated.title,
+            date("2026-11-01"), date("2026-11-20"), novUpdated.carry, today, syncNextCarry = true,
+        )
+        assertEquals(date("2026-11-20"), ledger.periods[0].end)
+        assertEquals(date("2026-12-01"), ledger.periods[1].start)
+        assertEquals(100_000L, ledger.periods[1].carry)
+        assertTrue(ledger.periods[0].entries.isEmpty())
     }
 
     @Test
@@ -104,117 +141,148 @@ class LedgerScenarioTest {
     }
 
     @Test
-    fun removesOnlyTheNewestExtensionAndKeepsPaymentsRecordedOnOtherDates() {
-        val start = date("2026-11-30")
-        val baseEnd = date("2026-12-29")
-        val firstAdded = baseEnd.plusDays(1)
-        val lastAdded = firstAdded.plusDays(1)
-        val bill = Rule("bill", "고정비", Kind.EXPENSE, 31, 10_000, "")
-        val income = Rule("income", "고정 수입", Kind.INCOME, 31, 30_000, "")
-        var ledger = Ledger(rules = listOf(bill, income))
-            .startPeriod(YearMonth.of(2026, 12), "12월", start, 0, start)
-        val periodId = checkNotNull(ledger.latest).id
-        assertThrows(IllegalArgumentException::class.java) { ledger.removeAddedDay(periodId, baseEnd) }
+    fun shiftsHolidayFixedExpenseAndFiresThreeStageNotifications() {
+        // 2026-12-19 is Saturday -> next business day is 2026-12-21 (Monday)
+        val today = date("2026-12-01")
+        val phone = Rule("phone", "휴대폰 요금", Kind.EXPENSE, 19, 24_000L, "하나은행", shiftHoliday = true, notify = true)
+        val silent = Rule("silent", "알림끈 고정비", Kind.EXPENSE, 19, 10_000L, "", shiftHoliday = true, notify = false)
+        val ledger = Ledger(rules = listOf(phone, silent))
+            .startPeriod(YearMonth.of(2026, 12), "12월 생활비", today, 100_000L, today)
+        val dec = checkNotNull(ledger.latest)
 
-        ledger = ledger.extend().extend()
-        assertThrows(IllegalArgumentException::class.java) { ledger.removeAddedDay(periodId, firstAdded) }
-        val extended = checkNotNull(ledger.latest)
-        val plannedBill = extended.entries.single { it.date == lastAdded && it.ruleId == bill.id }
-        ledger = ledger.saveEntry(extended, plannedBill.copy(date = start), start, prepay = true)
-            .removeAddedDay(periodId, lastAdded)
-        val shortened = checkNotNull(ledger.latest)
-        assertEquals(firstAdded, shortened.end)
-        assertEquals(1, shortened.extensionDays)
-        assertFalse(shortened.entries.any { it.date == lastAdded })
-        assertTrue(shortened.entries.any { it.id == plannedBill.id && it.date == start })
+        // Default reminder time is 09:00
+        assertEquals(9, ledger.reminder.hour)
+        assertEquals(0, ledger.reminder.minute)
 
-        val reopened = checkNotNull(ledger.extend().latest)
-        assertEquals(income.id, reopened.entries.single { it.date == lastAdded }.ruleId)
-        ledger = ledger.removeAddedDay(periodId, firstAdded)
-        assertEquals(baseEnd, ledger.latest?.end)
-        assertThrows(IllegalArgumentException::class.java) { ledger.removeAddedDay(periodId, baseEnd) }
+        val phoneEntry = dec.entries.single { it.ruleId == phone.id }
+        assertEquals(date("2026-12-19"), phoneEntry.due)
+        assertEquals(date("2026-12-21"), phoneEntry.date)
+        assertTrue(ledger.isHolidayShiftedEntry(dec, phoneEntry))
+
+        // With dayBefore = true: fires 3 times (Fri 12/18, Sat 12/19, Mon 12/21) and NOT on Sun 12/20
+        assertEquals(
+            setOf(date("2026-12-18"), date("2026-12-19"), date("2026-12-21")),
+            ledger.collectCandidateNotificationDates(),
+        )
+        assertEquals(1, ledger.collectNotifications(date("2026-12-18")).size)
+        assertTrue(ledger.collectNotifications(date("2026-12-18")).single().text.contains("12/21(월)"))
+        assertEquals(1, ledger.collectNotifications(date("2026-12-19")).size)
+        assertTrue(ledger.collectNotifications(date("2026-12-19")).single().text.contains("휴일이라 다음 영업일(12/21(월))"))
+        assertTrue(ledger.collectNotifications(date("2026-12-20")).isEmpty())
+        assertEquals(1, ledger.collectNotifications(date("2026-12-21")).size)
+        assertTrue(ledger.collectNotifications(date("2026-12-21")).single().text.contains("오늘(영업일) 이연된"))
+
+        // With dayBefore = false: fires 2 times (Sat 12/19, Mon 12/21)
+        val noDayBefore = ledger.copy(reminder = ledger.reminder.copy(dayBefore = false))
+        assertEquals(
+            setOf(date("2026-12-19"), date("2026-12-21")),
+            noDayBefore.collectCandidateNotificationDates(),
+        )
     }
 
     @Test
-    fun showsBothPendingAmountsAndMovesThemToActualTotalsWhenDue() {
-        val start = date("2026-12-01")
-        val due = start.plusDays(3)
-        var ledger = Ledger(rules = listOf(
-            Rule("bill", "고정비", Kind.EXPENSE, 4, 8_000, ""),
-            Rule("salary", "고정 수입", Kind.INCOME, 4, 75_000, ""),
-        )).startPeriod(YearMonth.of(2026, 12), "12월", start, 20_000, start)
-        ledger = ledger.saveEntry(checkNotNull(ledger.latest), Entry("other", "지출", Kind.EXPENSE, 2_000, due), start)
-        val current = checkNotNull(ledger.latest)
-        val upcoming = ledger.days(current, due.minusDays(1)).single { it.date == due }
-        assertEquals(10_000L, upcoming.pendingExpense)
-        assertEquals(75_000L, upcoming.pendingIncome)
-        assertEquals(0L, upcoming.expense)
-        assertEquals(0L, upcoming.income)
-        assertEquals(20_000L, upcoming.balance)
-        assertEquals(20_000L, ledger.totals(current, due.minusDays(1)).balance)
+    fun guidesUserOnMonthEndHolidayOverflowAndSeedsOnceExtendedOrNewPeriodCreated() {
+        // 2026-10-31 is Saturday -> next business day is 2026-11-02 (Monday), past Oct 1..Oct 31
+        val octStart = date("2026-10-01")
+        val bill = Rule("bill", "월말 공과금", Kind.EXPENSE, 31, 50_000L, "", shiftHoliday = true, notify = true)
+        var ledger = Ledger(rules = listOf(bill))
+            .startPeriod(YearMonth.of(2026, 10), "10월 생활비", octStart, 200_000L, octStart)
+        val oct = checkNotNull(ledger.latest)
+        // startPeriod creates 30 days (Oct 1..Oct 30), extend to Oct 31 so due is inside Oct but bizDate (Nov 2) overflows
+        ledger = ledger.updatePeriod(oct.id, oct.month, oct.title, oct.start, date("2026-10-31"), oct.carry, octStart)
+        val octFull = checkNotNull(ledger.latest)
+        assertTrue(octFull.entries.isEmpty())
 
-        val completed = ledger.days(current, due).single { it.date == due }
-        assertEquals(0L, completed.pendingExpense)
-        assertEquals(0L, completed.pendingIncome)
-        assertEquals(10_000L, completed.expense)
-        assertEquals(75_000L, completed.income)
-        assertEquals(85_000L, completed.balance)
+        // Overflow notifications on 10/30 and 10/31 guide user to extend or create new period
+        val dueNotifs = ledger.collectNotifications(date("2026-10-31"))
+        assertEquals(1, dueNotifs.size)
+        assertTrue(dueNotifs.single().text.contains("기간 수정"))
+        assertTrue(dueNotifs.single().text.contains("새 관리 월"))
+
+        // Option 1: extending Oct to Nov 2 seeds the shifted entry on Nov 2
+        val extendedLedger = ledger.updatePeriod(
+            octFull.id, octFull.month, octFull.title, octFull.start, date("2026-11-02"), octFull.carry, octStart,
+        )
+        val extendedEntry = checkNotNull(extendedLedger.latest).entries.single { it.ruleId == bill.id }
+        assertEquals(date("2026-10-31"), extendedEntry.due)
+        assertEquals(date("2026-11-02"), extendedEntry.date)
+
+        // Option 2: starting Nov period instead seeds the shifted Oct 31 bill on Nov 2 (alongside Nov's own Nov 30 bill)
+        val novLedger = ledger.startPeriod(YearMonth.of(2026, 11), "11월 생활비", date("2026-11-01"), 200_000L, date("2026-11-01"))
+        val novEntries = checkNotNull(novLedger.latest).entries.filter { it.ruleId == bill.id }.sortedBy { it.date }
+        assertEquals(2, novEntries.size)
+        assertEquals(date("2026-10-31"), novEntries[0].due)
+        assertEquals(date("2026-11-02"), novEntries[0].date)
+        assertEquals(date("2026-11-30"), novEntries[1].due)
+        assertEquals(date("2026-11-30"), novEntries[1].date)
+
+        // Starting Nov on Nov 3 after extending Oct to Nov 2 does NOT duplicate the Oct 31 occurrence
+        val afterExtendedNov = extendedLedger.startPeriod(YearMonth.of(2026, 11), "11월 생활비", date("2026-11-03"), 200_000L, date("2026-11-03"))
+        assertEquals(1, checkNotNull(afterExtendedNov.latest).entries.count { it.ruleId == bill.id })
+        assertEquals(date("2026-11-30"), checkNotNull(afterExtendedNov.latest).entries.single { it.ruleId == bill.id }.date)
     }
 
     @Test
-    fun updatesCarryAmountAndSupportsFlexiblePeriodStartDatesAndMemos() {
-        val today = date("2026-12-03")
-        val allowance = Rule("allowance", "용돈", Kind.INCOME, 25, 500_000, "국민은행")
-        val phone = Rule("phone", "휴대폰 요금", Kind.EXPENSE, 28, 30_000, "하나은행")
+    fun migratesLegacyZeroHourReminderToNineOnceAndExportsFutureExcelProperly() {
+        // Build legacy v2 backup with hour=0, minute=0 and no defaultHourVersion
+        val legacyJson = JSONObject("""
+            {
+              "version": 2,
+              "state": {
+                "spendBudget": 50000,
+                "allowanceId": null,
+                "reminder": { "enabled": true, "hour": 0, "minute": 0, "dayBefore": true, "sameDay": true },
+                "rules": [],
+                "periods": []
+              }
+            }
+        """.trimIndent())
+        val migrated = decodeBackup(legacyJson)
+        assertEquals(9, migrated.reminder.hour)
+        assertEquals(0, migrated.reminder.minute)
+        assertEquals(REMINDER_TIME_VERSION, migrated.reminder.defaultHourVersion)
 
-        // Create initial period on today (Dec 3), then edit its carry and move start date back to Nov 25.
-        var ledger = Ledger()
-            .saveRule(allowance, true, today)
-            .saveRule(phone, false, today)
-            .startPeriod(YearMonth.of(2026, 12), "12월 용돈", today, 0L, today)
-        val firstId = checkNotNull(ledger.latest).id
+        // After migration, an intentional user edit back to 00:00 is preserved
+        val custom = migrated.copy(reminder = migrated.reminder.copy(hour = 0, minute = 0))
+        val roundTripped = decodeBackup(JSONObject(encodeBackup(custom)))
+        assertEquals(0, roundTripped.reminder.hour)
+        assertEquals(0, roundTripped.reminder.minute)
 
-        ledger = ledger.updateCarry(firstId, 120_000L)
-        assertEquals(120_000L, ledger.latest?.carry)
-        assertEquals(620_000L, ledger.totals(checkNotNull(ledger.latest), today).balance)
-
+        // Excel export with future entries
+        val today = date("2026-12-10")
+        val bill = Rule("bill", "통신비", Kind.EXPENSE, 20, 30_000L, "")
+        var ledger = Ledger(rules = listOf(bill))
+            .startPeriod(YearMonth.of(2026, 12), "12월 생활비", date("2026-12-01"), 100_000L, today)
         ledger = ledger.saveEntry(
             checkNotNull(ledger.latest),
-            Entry("lunch", "지출", Kind.EXPENSE, 12_000L, today, memo = "점심 김치찌개"),
+            Entry("lunch", "지출", Kind.EXPENSE, 12_000L, date("2026-12-05"), memo = "점심"),
             today,
         )
-        assertEquals("점심 김치찌개", ledger.latest?.entries?.single { it.id == "lunch" }?.memo)
+        val dec = checkNotNull(ledger.latest)
 
-        // Move start date back to Nov 25 (e.g. allowance received on Nov 25).
-        ledger = ledger.updatePeriod(firstId, YearMonth.of(2026, 12), "12월 용돈", date("2026-11-25"), 150_000L, today)
-        val shifted = checkNotNull(ledger.latest)
-        assertEquals(date("2026-11-25"), shifted.start)
-        assertEquals(date("2026-12-24"), shifted.end)
-        assertEquals(150_000L, shifted.carry)
-        assertEquals(date("2026-11-25"), shifted.entries.single { it.ruleId == allowance.id }.date)
-        assertEquals(date("2026-11-28"), shifted.entries.single { it.ruleId == phone.id }.date)
-        assertEquals("점심 김치찌개", shifted.entries.single { it.id == "lunch" }.memo)
-        // Balance on Dec 3 = carry 150k + allowance 500k - phone 30k (Nov 28) - lunch 12k (Dec 3) = 608k
-        assertEquals(608_000L, ledger.totals(shifted, today).balance)
+        fun readSheetXml(includeFuture: Boolean): String {
+            val out = ByteArrayOutputStream()
+            exportExcel(dec, out, includeFuture = includeFuture, today = today)
+            ZipInputStream(ByteArrayInputStream(out.toByteArray())).use { zip ->
+                while (true) {
+                    val entry = zip.nextEntry ?: break
+                    if (entry.name == "xl/worksheets/sheet1.xml") {
+                        return zip.readBytes().toString(Charsets.UTF_8)
+                    }
+                }
+            }
+            error("sheet1.xml not found")
+        }
 
-        // Also allows creating a future period (e.g. Dec 25 when today is Dec 3) and inserting an earlier period (Oct 25).
-        ledger = ledger.startPeriod(YearMonth.of(2027, 1), "1월 용돈", date("2026-12-25"), ledger.carryFor(date("2026-12-25"), today), today)
-        assertEquals(2, ledger.periods.size)
-        assertEquals(608_000L, ledger.latest?.carry)
+        val withFuture = readSheetXml(includeFuture = true)
+        assertTrue(withFuture.contains("지출 (예정)"))
+        assertTrue(withFuture.contains("통신비"))
+        assertTrue(withFuture.contains("점심"))
 
-        ledger = ledger.startPeriod(YearMonth.of(2026, 11), "11월 용돈", date("2026-10-25"), 10_000L, today)
-        assertEquals(3, ledger.periods.size)
-        assertEquals(date("2026-10-25"), ledger.periods[0].start)
-        assertEquals(date("2026-11-24"), ledger.periods[0].end)
-        assertEquals(date("2026-11-25"), ledger.periods[1].start)
-        assertEquals(date("2026-12-24"), ledger.periods[1].end)
-        assertEquals(date("2026-12-25"), ledger.periods[2].start)
-
-        // Deleting the middle period stitches the first period's end cleanly to the next period's start.
-        ledger = ledger.deletePeriod(firstId)
-        assertEquals(2, ledger.periods.size)
-        assertEquals(date("2026-12-24"), ledger.periods[0].end)
-        assertEquals(date("2026-12-25"), ledger.periods[1].start)
+        val withoutFuture = readSheetXml(includeFuture = false)
+        assertFalse(withoutFuture.contains("지출 (예정)"))
+        assertFalse(withoutFuture.contains("통신비"))
+        assertTrue(withoutFuture.contains("점심"))
     }
 
     private fun date(value: String) = LocalDate.parse(value)

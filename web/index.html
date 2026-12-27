@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#FBF6F7" />
+  <title>족제비 가계부</title>
+  <link rel="icon" type="image/png" href="ledger_icon.png" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <header class="app-header">
+      <button type="button" id="brand-btn" class="brand-btn" aria-label="족제비 가계부, 달력으로 이동">
+        <img src="ledger_icon.png" alt="" class="brand-icon" aria-hidden="true" />
+        <span class="brand-title">족제비 가계부</span>
+      </button>
+      <nav class="nav-tabs" aria-label="주요 메뉴">
+        <button type="button" class="nav-tab" data-page="CALENDAR">달력</button>
+        <button type="button" class="nav-tab" data-page="MANAGE">관리</button>
+        <button type="button" class="nav-tab" data-page="SETTINGS">설정</button>
+      </nav>
+    </header>
+    <div class="divider"></div>
+    <main id="page-scroll" class="page-scroll">
+      <div id="page-body" class="page-body"></div>
+    </main>
+    <div id="footer-slot" class="footer-slot hidden"></div>
+  </div>
+
+  <div id="modal-root" class="modal-root hidden" aria-hidden="true"></div>
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+  <input id="backup-file-input" type="file" accept=".json,application/json" class="sr-only" />
+
+  <script src="ledger.js"></script>
+  <script src="files.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

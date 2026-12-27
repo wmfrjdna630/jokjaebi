@@ -15,6 +15,12 @@ android {
         versionName '2.1'
     }
 
+    sourceSets {
+        main {
+            assets.srcDirs += ['../web']
+        }
+    }
+
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
@@ -25,6 +31,46 @@ kotlin {
     compilerOptions {
         jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
     }
+}
+
+tasks.register('exportWeb') {
+    group = 'build'
+    description = 'Build a single standalone HTML file (with CSS, JS, and icon inlined) alongside APK builds.'
+    def webDir = file("${rootDir}/web")
+    def outFile = layout.buildDirectory.file('outputs/web/족제비가계부.html')
+    def distFile = file("${rootDir}/dist/족제비가계부.html")
+    inputs.dir(webDir)
+    outputs.files(outFile, distFile)
+    doLast {
+        def html = new File(webDir, 'index.html').getText('UTF-8')
+        def css = new File(webDir, 'styles.css').getText('UTF-8')
+        def jsFiles = ['ledger.js', 'files.js', 'app.js'].collect { name ->
+            new File(webDir, name).getText('UTF-8').replace('</script>', '<\\/script>')
+        }.join('\n')
+        def iconBase64 = Base64.encoder.encodeToString(new File(webDir, 'ledger_icon.png').bytes)
+        def iconUri = "data:image/png;base64,${iconBase64}"
+
+        html = html.replace('href="ledger_icon.png"', "href=\"${iconUri}\"")
+        html = html.replace('src="ledger_icon.png"', "src=\"${iconUri}\"")
+        html = html.replace('<link rel="stylesheet" href="styles.css" />', "<style>\n${css}\n</style>")
+        html = html.replace(
+            '  <script src="ledger.js"></script>\r\n  <script src="files.js"></script>\r\n  <script src="app.js"></script>',
+            "  <script>\n${jsFiles}\n  </script>"
+        )
+        html = html.replace(
+            '  <script src="ledger.js"></script>\n  <script src="files.js"></script>\n  <script src="app.js"></script>',
+            "  <script>\n${jsFiles}\n  </script>"
+        )
+
+        [outFile.get().asFile, distFile].each { target ->
+            target.parentFile.mkdirs()
+            target.setText(html, 'UTF-8')
+        }
+    }
+}
+
+tasks.matching { it.name == 'assembleDebug' || it.name == 'assembleRelease' || it.name == 'bundleRelease' }.configureEach {
+    finalizedBy tasks.named('exportWeb')
 }
 
 dependencies {

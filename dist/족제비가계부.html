@@ -1,0 +1,5684 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#FBF6F7" />
+  <title>족제비 가계부</title>
+  <link rel="icon" type="image/png" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMAAAADACAIAAADdvvtQAAADUklEQVR4nO3dPW4USRiA4QFxij0AB+ACiHCzJSTmCGy2iRMy9ggbb0pGiLgAx+AcBEgWEniweKe7vyk/T2RrrHZN1Ts9Us1PP3r59NkJftfjowfAdRMQiYBIBEQiIBIBkQiIREAkAiIREImASAREIiASAZEIiERAJAIiERCJgEgERCIgEgGRCIhEQCQCIhEQiYBIBEQiIBIBkQiIREAkAiIREImASAREIiASAZEIiERAJAIiERCJgEgERPLk6AFs4t+bt7c/v7n558CRnIYN5uIWPAN9v2A//rqzUYPZwmoB/XSFjlq2UYPZyFIBnVmb/Zdt1GC2s1RA7E9AJAIiERCJgEgeXcVVm///+OE+f/bl0+czt/7xfNd7epHBvHrx54WGs5XpO9H3TGdV3+7+5IxGP4U98HpuTZ6HuQFNnrX9jZ2NoQGNna8DzZyTiQHNnKkJBs7MxIC4IuMCGvggG2Xa/IwLqDizubLzJtD5/7j/YLazVECnO9bmqAUbNZiNrBbQ6YcVOnbBRg1mC9N3on/PqHUaNZiLW/AMxJ4ERCIgEgGRCIhEQCQCIhEQiYBIBEQy7qWM8x9mYBpnIBIBkQiIREAkAiIREImASAREMm4jce13EK/HGYhEQCQCIhEQiYBIBEQiIBIBkQiIREAkAiIREMm4F1OLd3+9vuumv9//d73HmWydM9CZ1frlrZOPM9w6AXEIAZEIiERAJAIiERDJOgGd31m5/77LtOMMN+6iu9OuRjPQqEuornMG4hACIhEQiYBIBEQiIBIBkQiIREAkAiIREIk31W94nIdgnTOQN8MfYp2AOISASAREIiASAZEIiERAJOsE5NMUh1hqJ/pSq6uS+1vnDMQhBEQiIBIBkQiIREAkAiIZF9Cor54YaNr8jAuI6zIxoGkPsjkGzszEgE4jZ+pwM+dkaECnqfN1lLGzMTeg0+BZ29nkeRj3HYk/9WC/OHFyOt9cR0CMNfopjPkERCIgEgGRCIhEQCQCIhEQiYBIBEQiIBIBkQiIREAkAiIREImASAREIiASAZEIiERAJAIiERCJgEgERCIgEgGRCIhEQCQCIhEQiYBIBEQiIBIBkQiIREAkAiIREImASAREIiASAZEIiERAJAIi+QovNYrqeHMaMAAAAABJRU5ErkJggg==" />
+  <style>
+:root {
+  --paper: rgb(251, 246, 247);
+  --white: #ffffff;
+  --ink: rgb(46, 28, 34);
+  --muted: rgb(104, 82, 92);
+  --plum: rgb(81, 38, 50);
+  --rose: rgb(132, 53, 76);
+  --pink: rgb(248, 229, 233);
+  --lavender: rgb(242, 220, 228);
+  --line: rgb(234, 216, 222);
+  --green: rgb(40, 101, 78);
+  --purple: #6a48a8;
+  --purple-bg: #f3effb;
+  --purple-border: #d5c6f0;
+  --danger: #c9324b;
+  --danger-bg: #fdecef;
+  --amber: #9a5b13;
+  --amber-bg: #fff5e6;
+  --amber-border: #f0d0a2;
+  --row-height: 44px;
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", "Roboto", sans-serif;
+  line-height: 1.35;
+  -webkit-font-smoothing: antialiased;
+}
+
+body.is-desktop-shell {
+  background: linear-gradient(160deg, #f3e6ea 0%, #ebe1e5 100%);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 16px;
+}
+
+.app-shell {
+  width: 100%;
+  height: 100%;
+  height: 100dvh;
+  background: var(--paper);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  position: relative;
+}
+
+body.is-desktop-shell .app-shell {
+  max-width: 432px;
+  height: min(880px, calc(100dvh - 32px));
+  border-radius: 26px;
+  border: 1px solid var(--line);
+  box-shadow: 0 20px 50px rgba(81, 38, 50, 0.14), 0 2px 8px rgba(81, 38, 50, 0.06);
+}
+
+.hidden {
+  display: none !important;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Header */
+.app-header {
+  display: flex;
+  align-items: center;
+  padding: 7px 12px;
+  background: var(--paper);
+  flex-shrink: 0;
+  gap: 4px;
+}
+
+.brand-btn {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  background: transparent;
+  border: 0;
+  border-radius: 12px;
+  padding: 0 4px;
+  cursor: pointer;
+  text-align: left;
+  color: var(--plum);
+}
+
+.brand-btn:hover {
+  background: rgba(132, 53, 76, 0.06);
+}
+
+.brand-icon {
+  width: 29px;
+  height: 29px;
+  border-radius: 7px;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.brand-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--plum);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.nav-tabs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.nav-tab {
+  min-height: 44px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--plum);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.14s ease;
+}
+
+.nav-tab:hover {
+  background: rgba(132, 53, 76, 0.08);
+}
+
+.nav-tab.active {
+  background: var(--pink);
+}
+
+.divider {
+  height: 1px;
+  background: var(--line);
+  flex-shrink: 0;
+}
+
+/* Scroll body */
+.page-scroll {
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+
+.page-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.page-body {
+  padding: 18px 16px 20px;
+}
+
+.error-banner {
+  color: var(--rose);
+  font-size: 14px;
+  font-weight: 700;
+  margin-bottom: 12px;
+}
+
+/* Reminder & Notice Banners */
+.reminder-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.notice-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 13px;
+  border: 1px solid var(--line);
+  background: var(--pink);
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.notice-banner.is-amber {
+  background: var(--amber-bg);
+  border-color: var(--amber-border);
+  color: var(--amber);
+}
+
+.notice-banner-btn {
+  flex: 1;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  margin: 0;
+  text-align: left;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.notice-close {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 16px;
+  line-height: 1;
+  padding: 2px 4px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+/* Past period return bar */
+.past-return-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--lavender);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--plum);
+}
+
+/* Typography & Buttons */
+.heading-lg {
+  margin: 0;
+  font-size: 27px;
+  font-weight: 700;
+  color: var(--ink);
+  letter-spacing: -0.02em;
+  word-break: keep-all;
+}
+
+.heading-xl {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 700;
+  color: var(--ink);
+  letter-spacing: -0.02em;
+  word-break: keep-all;
+}
+
+.heading-md {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.heading-sm {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.subtitle {
+  margin-top: 5px;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--white);
+  color: var(--plum);
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.12s ease, transform 0.08s ease;
+  font-family: inherit;
+}
+
+.btn:hover:not(:disabled) {
+  background: #fdf9fa;
+}
+
+.btn:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+.btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.btn-primary {
+  background: var(--plum);
+  color: var(--white);
+  border-color: transparent;
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: #61303e;
+}
+
+.btn-danger {
+  background: var(--danger);
+  color: var(--white);
+  border-color: transparent;
+}
+
+.btn-danger:hover:not(:disabled) {
+  background: #b1283f;
+}
+
+.btn-amber {
+  background: var(--amber);
+  color: var(--white);
+  border-color: transparent;
+}
+
+.btn-compact {
+  min-height: 36px;
+  font-size: 13px;
+  padding: 0 11px;
+}
+
+.btn-full {
+  width: 100%;
+}
+
+.btn-plus {
+  width: 48px;
+  height: 48px;
+  min-height: 48px;
+  padding: 0;
+  font-size: 24px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+/* Panels & Layouts */
+.row-between {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.panel {
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-radius: 17px;
+  padding: 15px 16px;
+}
+
+.panel-pink { background: var(--pink); }
+.panel-lavender { background: var(--lavender); }
+
+.mt-6 { margin-top: 6px; }
+.mt-8 { margin-top: 8px; }
+.mt-9 { margin-top: 9px; }
+.mt-10 { margin-top: 10px; }
+.mt-12 { margin-top: 12px; }
+.mt-15 { margin-top: 15px; }
+.mt-17 { margin-top: 17px; }
+.mt-18 { margin-top: 18px; }
+
+/* Calendar Header */
+.calendar-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.calendar-title-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.empty-panel {
+  min-height: 140px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 12px;
+}
+
+.muted-text {
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.helper-note {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+/* Budget cards */
+.budget-cards-wrap {
+  position: relative;
+  margin-top: 15px;
+}
+
+.budget-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 9px;
+}
+
+.budget-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.budget-card-label-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.budget-card-label {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--plum);
+}
+
+.info-icon-btn {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1.25px solid rgba(81, 38, 50, 0.35);
+  background: rgba(255, 255, 255, 0.65);
+  color: var(--plum);
+  font-size: 11px;
+  font-weight: 700;
+  font-style: normal;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  font-family: Georgia, "Times New Roman", serif;
+  transition: background-color 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+}
+
+.info-icon-btn:hover,
+.info-icon-btn.active {
+  background: var(--plum);
+  border-color: var(--plum);
+  color: var(--white);
+}
+
+.info-popover {
+  position: relative;
+  margin-top: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--plum);
+  color: var(--white);
+  font-size: 12.5px;
+  line-height: 1.48;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  box-shadow: 0 8px 20px rgba(46, 28, 34, 0.18);
+  word-break: keep-all;
+}
+
+.info-popover::before {
+  content: "";
+  position: absolute;
+  top: -6px;
+  width: 12px;
+  height: 12px;
+  background: var(--plum);
+  transform: rotate(45deg);
+  border-radius: 2px;
+}
+
+.info-popover.align-left::before {
+  left: 22%;
+}
+
+.info-popover.align-right::before {
+  right: 22%;
+}
+
+.info-popover-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.info-popover-close {
+  border: 0;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.78);
+  font-size: 14px;
+  line-height: 1;
+  padding: 1px 2px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.info-popover-close:hover {
+  color: var(--white);
+}
+
+.budget-card-value {
+  margin-top: 5px;
+  font-size: clamp(16px, 5vw, 22px);
+  font-weight: 700;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.budget-card-sub {
+  margin-top: 2px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.budget-card-note {
+  margin-top: 5px;
+  font-size: 12px;
+  color: var(--muted);
+  word-break: keep-all;
+}
+
+.free-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 9px 13px;
+  margin-top: 9px;
+}
+
+.free-bar.is-purple {
+  background: var(--purple-bg);
+  border-color: var(--purple-border);
+}
+
+.free-bar-label {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--plum);
+}
+
+.free-bar.is-purple .free-bar-label,
+.free-bar.is-purple .free-bar-value {
+  color: var(--purple);
+}
+
+.free-bar-value {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--plum);
+  white-space: nowrap;
+}
+
+.free-bar-value.negative {
+  color: var(--rose);
+}
+
+/* Date Table */
+.table-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: 14px;
+}
+
+.table-toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.date-table {
+  margin-top: 10px;
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  overflow: hidden;
+}
+
+.table-grid {
+  display: grid;
+  grid-template-columns: 1.03fr 1fr 1fr 1.18fr;
+  align-items: center;
+  padding: 0 10px;
+  column-gap: 3px;
+}
+
+.table-header {
+  height: 34px;
+  background: var(--lavender);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.table-header > div:not(:first-child),
+.table-cell-right {
+  text-align: right;
+}
+
+.carry-row {
+  width: 100%;
+  min-height: calc(var(--row-height) - 1px);
+  background: var(--white);
+  border: 0;
+  cursor: pointer;
+  text-align: left;
+  font-family: inherit;
+  padding-top: 4px;
+  padding-bottom: 4px;
+  transition: background-color 0.12s ease;
+}
+
+.carry-row:hover {
+  background: #fdf8f9;
+}
+
+.cell-main {
+  font-size: 13px;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cell-bold { font-weight: 700; }
+
+.cell-note {
+  margin-top: 2px;
+  font-size: 10.5px;
+  line-height: 1.15;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cell-note.is-purple {
+  color: var(--purple);
+  font-weight: 600;
+}
+
+.cell-note.is-amber {
+  color: var(--amber);
+  font-weight: 700;
+}
+
+.amt-muted { color: var(--muted); }
+.amt-expense { color: var(--rose); }
+.amt-income { color: var(--green); }
+.amt-purple { color: var(--purple); }
+.amt-balance { color: var(--ink); font-weight: 700; }
+
+.date-list {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+  position: relative;
+}
+
+.date-list::-webkit-scrollbar {
+  width: 4px;
+}
+
+.date-list::-webkit-scrollbar-thumb {
+  background: var(--line);
+  border-radius: 4px;
+}
+
+.date-item {
+  border-top: 1px solid var(--line);
+}
+
+.date-item.carry-item {
+  border-top: 0;
+}
+
+.date-row {
+  width: 100%;
+  min-height: calc(var(--row-height) - 1px);
+  border: 0;
+  background: var(--white);
+  cursor: pointer;
+  text-align: left;
+  font-family: inherit;
+  user-select: none;
+  -webkit-user-select: none;
+  padding-top: 4px;
+  padding-bottom: 4px;
+}
+
+.date-row.is-today { background: var(--pink); }
+.date-row.is-opened:not(.is-today) { background: var(--paper); }
+.date-row:hover:not(.is-today) { background: #fbf3f5; }
+
+/* Day detail & Swipe-to-delete entries */
+.day-detail {
+  background: var(--paper);
+  padding: 9px 10px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.day-empty {
+  font-size: 13px;
+  color: var(--muted);
+  padding: 2px 2px;
+}
+
+.swipe-entry {
+  position: relative;
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--danger);
+}
+
+.swipe-delete-bg {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 78px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--danger);
+}
+
+.swipe-delete-btn {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--white);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.entry-card {
+  position: relative;
+  z-index: 1;
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 9px 11px;
+  transition: transform 0.16s ease;
+  touch-action: pan-y;
+  cursor: pointer;
+}
+
+.entry-card.dragging {
+  transition: none;
+}
+
+.entry-card.is-planned {
+  background: var(--purple-bg);
+  border: 1px dashed var(--purple-border);
+}
+
+.entry-card.is-unconfirmed {
+  background: var(--amber-bg);
+  border: 1px solid var(--amber-border);
+}
+
+.entry-main-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.entry-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.entry-title-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.entry-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink);
+  word-break: break-word;
+}
+
+.entry-sub {
+  margin-top: 3px;
+  font-size: 12px;
+  color: var(--muted);
+  word-break: break-word;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.entry-amount {
+  font-size: 13.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.entry-actions-row {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  padding-top: 7px;
+  border-top: 1px solid rgba(234, 216, 222, 0.7);
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.badge-rose {
+  background: var(--pink);
+  color: var(--rose);
+}
+
+.badge-purple {
+  background: rgba(106, 72, 168, 0.14);
+  color: var(--purple);
+}
+
+.badge-amber {
+  background: rgba(154, 91, 19, 0.14);
+  color: var(--amber);
+}
+
+.badge-slate {
+  background: rgba(81, 38, 50, 0.09);
+  color: var(--plum);
+}
+
+.badge-muted {
+  background: rgba(104, 82, 92, 0.12);
+  color: var(--muted);
+}
+
+.day-detail-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+/* Footer */
+.footer-slot {
+  padding: 8px 16px 9px;
+  background: var(--paper);
+  flex-shrink: 0;
+}
+
+.footer-bar {
+  background: var(--plum);
+  border-radius: 15px;
+  padding: 8px 10px;
+  min-height: 61px;
+  display: grid;
+  grid-template-columns: 1.03fr 1fr 1fr 1.18fr;
+  align-items: center;
+  column-gap: 3px;
+}
+
+.footer-month {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--white);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.footer-cell {
+  text-align: right;
+  min-width: 0;
+}
+
+.footer-label {
+  font-size: 11px;
+  color: var(--lavender);
+}
+
+.footer-value {
+  margin-top: 2px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--white);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Manage page */
+.budget-display-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 5px;
+}
+
+.budget-display-value {
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--plum);
+}
+
+.rule-divider {
+  height: 1px;
+  background: var(--line);
+  margin: 9px 0 8px;
+}
+
+.rule-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.rule-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.rule-name {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.rule-meta {
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.rule-amount {
+  margin-top: 3px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--plum);
+}
+
+/* Settings page */
+.settings-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.period-card-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.period-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 13px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+}
+
+.period-card.is-latest {
+  background: var(--pink);
+  border-color: rgba(132, 53, 76, 0.25);
+}
+
+.period-card-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.period-card-title-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.period-card-month {
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.period-card-sub {
+  margin-top: 3px;
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.period-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 44px;
+  font-size: 14px;
+  color: var(--ink);
+}
+
+.setting-row input[type="time"] {
+  min-height: 40px;
+  padding: 4px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  font-size: 15px;
+  font-family: inherit;
+  color: var(--ink);
+  background: var(--white);
+}
+
+/* End-date stepper in Period dialog */
+.date-stepper-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.date-stepper-row .field-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.step-btn {
+  min-height: 47px;
+  padding: 0 11px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--plum);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  font-family: inherit;
+}
+
+.step-btn:hover {
+  background: var(--pink);
+}
+
+.period-days-pill {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  margin-top: 2px;
+}
+
+/* Modal */
+.modal-root {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: rgba(46, 28, 34, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.modal-card {
+  width: 100%;
+  max-width: 392px;
+  max-height: calc(100dvh - 32px);
+  background: var(--white);
+  border-radius: 20px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: 0 18px 44px rgba(46, 28, 34, 0.28);
+}
+
+.modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 18px 14px 10px 22px;
+}
+
+.modal-title {
+  margin: 0;
+  padding: 0;
+  font-size: 19px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.modal-close-btn {
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 17px;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.modal-close-btn:hover {
+  background: rgba(132, 53, 76, 0.09);
+  color: var(--ink);
+}
+
+.modal-body {
+  padding: 4px 22px 12px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.modal-message {
+  font-size: 14.5px;
+  color: var(--ink);
+  line-height: 1.55;
+  white-space: pre-line;
+}
+
+.modal-note {
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.field-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.field-label {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--plum);
+}
+
+.field-input,
+.field-select {
+  width: 100%;
+  min-height: 47px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--white);
+  color: var(--ink);
+  font-size: 16px;
+  font-family: inherit;
+  outline: none;
+}
+
+.field-input:focus,
+.field-select:focus {
+  border-color: var(--rose);
+}
+
+.field-input::placeholder {
+  color: var(--muted);
+  opacity: 0.7;
+}
+
+/* Remove number input spinner arrows */
+.field-input[type="number"]::-webkit-inner-spin-button,
+.field-input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.field-input[type="number"] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+.field-hint {
+  font-size: 11.5px;
+  line-height: 1.42;
+  color: var(--muted);
+  opacity: 0.85;
+  margin-top: 2px;
+  word-break: keep-all;
+}
+
+/* Collapsible Extra Options Accordion */
+.accordion-box {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper);
+  overflow: hidden;
+}
+
+.accordion-toggle {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 0;
+  background: transparent;
+  color: var(--plum);
+  font-size: 13.5px;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  text-align: left;
+}
+
+.accordion-toggle:hover {
+  background: rgba(132, 53, 76, 0.05);
+}
+
+.accordion-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.accordion-arrow {
+  display: inline-block;
+  width: 12px;
+  text-align: center;
+}
+
+.accordion-summary {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.accordion-body {
+  padding: 6px 12px 12px;
+  border-top: 1px solid var(--line);
+  background: var(--white);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.choice-btn {
+  width: 100%;
+  min-height: 44px;
+  justify-content: flex-start;
+  text-align: left;
+}
+
+.checkbox-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  cursor: pointer;
+  font-size: 14px;
+  color: var(--ink);
+}
+
+.checkbox-row input[type="checkbox"] {
+  width: 19px;
+  height: 19px;
+  accent-color: var(--rose);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.ym-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.day-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 6px;
+}
+
+.day-cell-btn {
+  min-height: 38px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--white);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.day-cell-btn.selected {
+  background: var(--plum);
+  color: var(--white);
+  border-color: transparent;
+}
+
+.option-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.option-item {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--white);
+  color: var(--ink);
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+  font-family: inherit;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.option-item.selected {
+  background: var(--pink);
+  border-color: var(--rose);
+  font-weight: 700;
+  color: var(--plum);
+}
+
+.modal-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 10px 16px 14px;
+}
+
+.modal-actions-spacer {
+  margin-right: auto;
+}
+
+.modal-action-btn {
+  min-height: 40px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.modal-action-btn:hover {
+  background: rgba(132, 53, 76, 0.08);
+}
+
+.modal-action-positive { color: var(--rose); }
+.modal-action-danger { color: var(--danger); }
+.modal-action-negative { color: var(--plum); }
+.modal-action-neutral { color: var(--muted); }
+
+/* Toast */
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 84px;
+  transform: translateX(-50%);
+  z-index: 200;
+  max-width: calc(100vw - 32px);
+  padding: 10px 16px;
+  border-radius: 999px;
+  background: rgba(46, 28, 34, 0.92);
+  color: var(--white);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.22);
+  pointer-events: none;
+}
+
+@media (max-width: 519px) {
+  body.is-desktop-shell {
+    background: var(--paper);
+    padding: 0;
+    display: block;
+  }
+  body.is-desktop-shell .app-shell {
+    max-width: none;
+    height: 100dvh;
+    border-radius: 0;
+    border: 0;
+    box-shadow: none;
+  }
+}
+
+</style>
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <header class="app-header">
+      <button type="button" id="brand-btn" class="brand-btn" aria-label="족제비 가계부, 달력으로 이동">
+        <img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMAAAADACAIAAADdvvtQAAADUklEQVR4nO3dPW4USRiA4QFxij0AB+ACiHCzJSTmCGy2iRMy9ggbb0pGiLgAx+AcBEgWEniweKe7vyk/T2RrrHZN1Ts9Us1PP3r59NkJftfjowfAdRMQiYBIBEQiIBIBkQiIREAkAiIREImASAREIiASAZEIiERAJAIiERCJgEgERCIgEgGRCIhEQCQCIhEQiYBIBEQiIBIBkQiIREAkAiIREImASAREIiASAZEIiERAJAIiERCJgEgERPLk6AFs4t+bt7c/v7n558CRnIYN5uIWPAN9v2A//rqzUYPZwmoB/XSFjlq2UYPZyFIBnVmb/Zdt1GC2s1RA7E9AJAIiERCJgEgeXcVVm///+OE+f/bl0+czt/7xfNd7epHBvHrx54WGs5XpO9H3TGdV3+7+5IxGP4U98HpuTZ6HuQFNnrX9jZ2NoQGNna8DzZyTiQHNnKkJBs7MxIC4IuMCGvggG2Xa/IwLqDizubLzJtD5/7j/YLazVECnO9bmqAUbNZiNrBbQ6YcVOnbBRg1mC9N3on/PqHUaNZiLW/AMxJ4ERCIgEgGRCIhEQCQCIhEQiYBIBEQy7qWM8x9mYBpnIBIBkQiIREAkAiIREImASAREMm4jce13EK/HGYhEQCQCIhEQiYBIBEQiIBIBkQiIREAkAiIREMm4F1OLd3+9vuumv9//d73HmWydM9CZ1frlrZOPM9w6AXEIAZEIiERAJAIiERDJOgGd31m5/77LtOMMN+6iu9OuRjPQqEuornMG4hACIhEQiYBIBEQiIBIBkQiIREAkAiIREIk31W94nIdgnTOQN8MfYp2AOISASAREIiASAZEIiERAJOsE5NMUh1hqJ/pSq6uS+1vnDMQhBEQiIBIBkQiIREAkAiIZF9Cor54YaNr8jAuI6zIxoGkPsjkGzszEgE4jZ+pwM+dkaECnqfN1lLGzMTeg0+BZ29nkeRj3HYk/9WC/OHFyOt9cR0CMNfopjPkERCIgEgGRCIhEQCQCIhEQiYBIBEQiIBIBkQiIREAkAiIREImASAREIiASAZEIiERAJAIiERCJgEgERCIgEgGRCIhEQCQCIhEQiYBIBEQiIBIBkQiIREAkAiIREImASAREIiASAZEIiERAJAIi+QovNYrqeHMaMAAAAABJRU5ErkJggg==" alt="" class="brand-icon" aria-hidden="true" />
+        <span class="brand-title">족제비 가계부</span>
+      </button>
+      <nav class="nav-tabs" aria-label="주요 메뉴">
+        <button type="button" class="nav-tab" data-page="CALENDAR">달력</button>
+        <button type="button" class="nav-tab" data-page="MANAGE">관리</button>
+        <button type="button" class="nav-tab" data-page="SETTINGS">설정</button>
+      </nav>
+    </header>
+    <div class="divider"></div>
+    <main id="page-scroll" class="page-scroll">
+      <div id="page-body" class="page-body"></div>
+    </main>
+    <div id="footer-slot" class="footer-slot hidden"></div>
+  </div>
+
+  <div id="modal-root" class="modal-root hidden" aria-hidden="true"></div>
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+  <input id="backup-file-input" type="file" accept=".json,application/json" class="sr-only" />
+
+  <script>
+(function (global) {
+  'use strict';
+
+  const VISIBLE_DAYS = 11;
+  const MAX_AMOUNT = 999999999999;
+  const FIRST_DATE = '1900-01-01';
+  const LAST_DATE = '9999-12-31';
+  const REMINDER_TIME_VERSION = 2;
+
+  const Kind = {
+    EXPENSE: 'EXPENSE',
+    INCOME: 'INCOME',
+    label(kind) {
+      return kind === 'INCOME' ? '수입' : '지출';
+    },
+  };
+
+  function defaultReminder() {
+    return {
+      enabled: true,
+      hour: 9,
+      minute: 0,
+      dayBefore: true,
+      sameDay: true,
+      defaultHourVersion: REMINDER_TIME_VERSION,
+    };
+  }
+
+  const WEEKDAYS_KO = ['일', '월', '화', '수', '목', '금', '토'];
+  const KR_FIXED_HOLIDAYS = new Set([
+    '01-01',
+    '03-01',
+    '05-05',
+    '06-06',
+    '08-15',
+    '10-03',
+    '10-09',
+    '12-25',
+  ]);
+  const KR_SUBSTITUTE_SOLAR = new Set(['03-01', '05-05', '08-15', '10-03', '10-09', '12-25']);
+  // Lunar holidays (Seollal, Buddha's Birthday, Chuseok), substitute holidays, and statutory election days (2025-2030)
+  const KR_EXTRA_HOLIDAYS = new Set([
+    // 2025
+    '2025-01-27', '2025-01-28', '2025-01-29', '2025-01-30',
+    '2025-03-03', '2025-05-06', '2025-06-03',
+    '2025-10-05', '2025-10-06', '2025-10-07', '2025-10-08',
+    // 2026
+    '2026-02-16', '2026-02-17', '2026-02-18',
+    '2026-03-02', '2026-05-24', '2026-05-25', '2026-06-03',
+    '2026-08-17', '2026-09-24', '2026-09-25', '2026-09-26', '2026-10-05',
+    // 2027
+    '2027-02-06', '2027-02-07', '2027-02-08', '2027-02-09',
+    '2027-05-13', '2027-08-16',
+    '2027-09-14', '2027-09-15', '2027-09-16',
+    '2027-10-04', '2027-10-11', '2027-12-27',
+    // 2028
+    '2028-01-26', '2028-01-27', '2028-01-28',
+    '2028-04-12', '2028-05-02',
+    '2028-10-02', '2028-10-03', '2028-10-04', '2028-10-05',
+    // 2029
+    '2029-02-12', '2029-02-13', '2029-02-14',
+    '2029-05-07', '2029-05-20', '2029-05-21',
+    '2029-09-21', '2029-09-22', '2029-09-23', '2029-09-24',
+    // 2030
+    '2030-02-02', '2030-02-03', '2030-02-04', '2030-02-05',
+    '2030-05-06', '2030-05-09', '2030-06-05',
+    '2030-09-11', '2030-09-12', '2030-09-13',
+  ]);
+
+  function pad2(n) {
+    return String(n).padStart(2, '0');
+  }
+
+  function pad4(n) {
+    return String(n).padStart(4, '0');
+  }
+
+  function parseDateParts(iso) {
+    if (typeof iso !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) {
+      throw new Error('올바른 날짜 형식이 아니에요.');
+    }
+    const y = Number(iso.slice(0, 4));
+    const m = Number(iso.slice(5, 7));
+    const d = Number(iso.slice(8, 10));
+    const dt = new Date(Date.UTC(y, m - 1, d));
+    if (dt.getUTCFullYear() !== y || dt.getUTCMonth() + 1 !== m || dt.getUTCDate() !== d) {
+      throw new Error('올바른 날짜가 아니에요.');
+    }
+    return { y, m, d };
+  }
+
+  function formatDate(y, m, d) {
+    return `${pad4(y)}-${pad2(m)}-${pad2(d)}`;
+  }
+
+  function dateToEpochDay(iso) {
+    const { y, m, d } = parseDateParts(iso);
+    return Math.floor(Date.UTC(y, m - 1, d) / 86400000);
+  }
+
+  function epochDayToDate(epochDay) {
+    const dt = new Date(epochDay * 86400000);
+    return formatDate(dt.getUTCFullYear(), dt.getUTCMonth() + 1, dt.getUTCDate());
+  }
+
+  function addDays(iso, delta) {
+    return epochDayToDate(dateToEpochDay(iso) + delta);
+  }
+
+  function daysBetween(startIso, endIso) {
+    return dateToEpochDay(endIso) - dateToEpochDay(startIso);
+  }
+
+  function parseYearMonth(ym) {
+    if (typeof ym !== 'string' || !/^\d{4}-\d{2}$/.test(ym)) {
+      throw new Error('올바른 관리 연월 형식이 아니에요.');
+    }
+    const y = Number(ym.slice(0, 4));
+    const m = Number(ym.slice(5, 7));
+    if (y < 1900 || y > 9999 || m < 1 || m > 12) {
+      throw new Error('올바른 관리 연월이 아니에요.');
+    }
+    return { y, m };
+  }
+
+  function formatYearMonth(y, m) {
+    return `${pad4(y)}-${pad2(m)}`;
+  }
+
+  function yearMonthFromDate(iso) {
+    parseDateParts(iso);
+    return iso.slice(0, 7);
+  }
+
+  function nextYearMonth(ym) {
+    const { y, m } = parseYearMonth(ym);
+    return m === 12 ? formatYearMonth(y + 1, 1) : formatYearMonth(y, m + 1);
+  }
+
+  function prevYearMonth(ym) {
+    const { y, m } = parseYearMonth(ym);
+    if (y === 1900 && m === 1) return ym;
+    return m === 1 ? formatYearMonth(y - 1, 12) : formatYearMonth(y, m - 1);
+  }
+
+  function dayOfWeek(iso) {
+    const { y, m, d } = parseDateParts(iso);
+    return new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+  }
+
+  function weekdayShort(iso) {
+    return WEEKDAYS_KO[dayOfWeek(iso)];
+  }
+
+  function isHoliday(iso) {
+    const dow = dayOfWeek(iso);
+    if (dow === 0 || dow === 6) return true;
+    const mmdd = iso.slice(5);
+    if (KR_FIXED_HOLIDAYS.has(mmdd)) return true;
+    if (KR_EXTRA_HOLIDAYS.has(iso)) return true;
+    const year = Number(iso.slice(0, 4));
+    if (year > 2030 && dow === 1) {
+      const sunMmdd = addDays(iso, -1).slice(5);
+      const satMmdd = addDays(iso, -2).slice(5);
+      if (KR_SUBSTITUTE_SOLAR.has(sunMmdd) || KR_SUBSTITUTE_SOLAR.has(satMmdd)) return true;
+    }
+    return false;
+  }
+
+  function nextBusinessDay(iso) {
+    let cur = iso;
+    for (let guard = 0; guard < 31 && isHoliday(cur); guard++) {
+      if (cur >= LAST_DATE) break;
+      cur = addDays(cur, 1);
+    }
+    return cur;
+  }
+
+  function effectiveDueDate(rule, ym) {
+    const due = `${ym}-${pad2(Math.min(rule.day, daysInMonth(ym)))}`;
+    const shift = rule.kind === Kind.EXPENSE && Boolean(rule.shiftHoliday);
+    const date = shift ? nextBusinessDay(due) : due;
+    return { due, date, shifted: date > due };
+  }
+
+  function daysInMonth(ym) {
+    const { y, m } = parseYearMonth(ym);
+    return new Date(Date.UTC(y, m, 0)).getUTCDate();
+  }
+
+  function addMonthsToDate(iso, months) {
+    const { y, m, d } = parseDateParts(iso);
+    const total = y * 12 + (m - 1) + months;
+    const ny = Math.floor(total / 12);
+    const nm = (total % 12) + 1;
+    const maxDay = daysInMonth(formatYearMonth(ny, nm));
+    return formatDate(ny, nm, Math.min(d, maxDay));
+  }
+
+  function compareStr(a, b) {
+    return a < b ? -1 : a > b ? 1 : 0;
+  }
+
+  function minDate(a, b) {
+    return a <= b ? a : b;
+  }
+
+  function maxDate(a, b) {
+    return a >= b ? a : b;
+  }
+
+  function clampDate(value, min, max) {
+    if (value < min) return min;
+    if (value > max) return max;
+    return value;
+  }
+
+  function seoulToday() {
+    try {
+      const parts = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Seoul',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      }).formatToParts(new Date());
+      const y = parts.find((p) => p.type === 'year').value;
+      const m = parts.find((p) => p.type === 'month').value;
+      const d = parts.find((p) => p.type === 'day').value;
+      return `${y}-${m}-${d}`;
+    } catch (_) {
+      const now = new Date(Date.now() + 9 * 3600000);
+      return formatDate(now.getUTCFullYear(), now.getUTCMonth() + 1, now.getUTCDate());
+    }
+  }
+
+  function newId() {
+    if (global.crypto && typeof global.crypto.randomUUID === 'function') {
+      return global.crypto.randomUUID();
+    }
+    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+      const r = (Math.random() * 16) | 0;
+      const v = c === 'x' ? r : (r & 0x3) | 0x8;
+      return v.toString(16);
+    });
+  }
+
+  function money(value) {
+    const num = Number(value) || 0;
+    return num.toLocaleString('ko-KR') + '원';
+  }
+
+  function shortDate(iso) {
+    const { m, d } = parseDateParts(iso);
+    return `${m}/${d}`;
+  }
+
+  function monthLabel(ym) {
+    const { y, m } = parseYearMonth(ym);
+    return `${y}년 ${m}월`;
+  }
+
+  function monthNumber(ym) {
+    return parseYearMonth(ym).m;
+  }
+
+  function isIntInRange(value, min, max) {
+    return typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max;
+  }
+
+  function createEmptyLedger() {
+    return {
+      periods: [],
+      rules: [],
+      allowanceId: null,
+      spendBudget: 50000,
+      reminder: defaultReminder(),
+    };
+  }
+
+  function latestPeriod(ledger) {
+    return ledger.periods.length > 0 ? ledger.periods[ledger.periods.length - 1] : null;
+  }
+
+  function occurrenceKey(entry) {
+    if (!entry.due) return null;
+    if (!entry.ruleId) throw new Error('고정 거래 규칙 ID가 없어요.');
+    return `${entry.ruleId}|${yearMonthFromDate(entry.due)}`;
+  }
+
+  function totalKind(entries, kind) {
+    let sum = 0;
+    for (const e of entries) {
+      if (e.kind === kind) sum += e.amount;
+    }
+    return sum;
+  }
+
+  function seed(period, from, through, history) {
+    if (through < from) return period;
+    const booked = new Set(period.skippedOccurrences || []);
+    for (const p of history) {
+      for (const e of p.entries) {
+        const key = occurrenceKey(e);
+        if (key) booked.add(key);
+      }
+    }
+    for (const e of period.entries) {
+      const key = occurrenceKey(e);
+      if (key) booked.add(key);
+    }
+
+    const finalMonth = yearMonthFromDate(through);
+    const additions = [];
+    let ym = prevYearMonth(yearMonthFromDate(from));
+    while (true) {
+      for (const rule of period.rules) {
+        if (rule.id === period.allowanceId) continue;
+        const { due, date } = effectiveDueDate(rule, ym);
+        const key = `${rule.id}|${ym}`;
+        if (date >= from && date <= through && !booked.has(key)) {
+          booked.add(key);
+          additions.push({
+            id: newId(),
+            name: rule.name,
+            kind: rule.kind,
+            amount: rule.amount,
+            date,
+            account: rule.account || '',
+            ruleId: rule.id,
+            due,
+            memo: '',
+            unconfirmed: Boolean(rule.variable),
+          });
+        }
+      }
+      if (ym === finalMonth) break;
+      ym = nextYearMonth(ym);
+    }
+    return { ...period, entries: period.entries.concat(additions) };
+  }
+
+  function closePeriod(previous, start, history) {
+    const through = addDays(start, -1);
+    if (previous.end <= through) return previous;
+    return {
+      ...previous,
+      end: through,
+      entries: previous.entries.filter((e) => e.date <= through),
+      extensionDays: 0,
+    };
+  }
+
+  function replacePeriod(ledger, period) {
+    return {
+      ...ledger,
+      periods: ledger.periods.map((p) => (p.id === period.id ? period : p)),
+    };
+  }
+
+  function totals(ledger, period, today) {
+    const actual = [];
+    const future = [];
+    for (const e of period.entries) {
+      if (e.date <= today) actual.push(e);
+      else future.push(e);
+    }
+    const income = totalKind(actual, Kind.INCOME);
+    const expense = totalKind(actual, Kind.EXPENSE);
+    const balance = period.carry + income - expense;
+
+    const pending = future
+      .filter((e) => e.kind === Kind.EXPENSE && e.ruleId != null)
+      .sort((a, b) => compareStr(a.date, b.date));
+    const fixedExpense = pending.reduce((acc, e) => acc + e.amount, 0);
+
+    const planned = future
+      .filter((e) => e.kind === Kind.EXPENSE && e.ruleId == null)
+      .sort((a, b) => compareStr(a.date, b.date));
+    const plannedExpense = planned.reduce((acc, e) => acc + e.amount, 0);
+
+    const unconfirmed = actual
+      .filter((e) => Boolean(e.unconfirmed))
+      .sort((a, b) => compareStr(a.date, b.date));
+
+    const available = balance - fixedExpense - plannedExpense;
+    const spendable = Math.max(0, available);
+    const spends = Math.floor(spendable / ledger.spendBudget);
+    const remainder = spendable % ledger.spendBudget;
+    return {
+      income,
+      expense,
+      balance,
+      pending,
+      fixedExpense,
+      planned,
+      plannedExpense,
+      unconfirmed,
+      available,
+      spends,
+      remainder,
+    };
+  }
+
+  function days(period, today) {
+    const byDate = new Map();
+    for (const e of period.entries) {
+      const list = byDate.get(e.date);
+      if (list) list.push(e);
+      else byDate.set(e.date, [e]);
+    }
+    let balance = period.carry;
+    const result = [];
+    const startEpoch = dateToEpochDay(period.start);
+    const endEpoch = dateToEpochDay(period.end);
+    for (let ep = startEpoch; ep <= endEpoch; ep++) {
+      const date = epochDayToDate(ep);
+      const entries = byDate.get(date) || [];
+      const expense = totalKind(entries, Kind.EXPENSE);
+      const income = totalKind(entries, Kind.INCOME);
+      if (date > today) {
+        const pendingFixedExpense = entries
+          .filter((e) => e.kind === Kind.EXPENSE && e.ruleId != null)
+          .reduce((acc, e) => acc + e.amount, 0);
+        const pendingPlannedExpense = entries
+          .filter((e) => e.kind === Kind.EXPENSE && e.ruleId == null)
+          .reduce((acc, e) => acc + e.amount, 0);
+        result.push({
+          date,
+          expense: 0,
+          income: 0,
+          balance,
+          entries,
+          pendingExpense: expense,
+          pendingFixedExpense,
+          pendingPlannedExpense,
+          pendingIncome: income,
+          hasUnconfirmed: false,
+        });
+      } else {
+        balance += income - expense;
+        result.push({
+          date,
+          expense,
+          income,
+          balance,
+          entries,
+          pendingExpense: 0,
+          pendingFixedExpense: 0,
+          pendingPlannedExpense: 0,
+          pendingIncome: 0,
+          hasUnconfirmed: entries.some((e) => Boolean(e.unconfirmed)),
+        });
+      }
+    }
+    return result;
+  }
+
+  function carryFor(ledger, start, today, excludingPeriodId) {
+    const candidate = excludingPeriodId
+      ? ledger.periods.filter((p) => p.id !== excludingPeriodId)
+      : ledger.periods;
+    let prevIndex = -1;
+    for (let i = candidate.length - 1; i >= 0; i--) {
+      if (candidate[i].start < start) {
+        prevIndex = i;
+        break;
+      }
+    }
+    if (prevIndex < 0) return 0;
+    return totals(ledger, closePeriod(candidate[prevIndex], start, candidate.slice(0, prevIndex)), today).balance;
+  }
+
+  function startPeriod(ledger, month, title, start, carry, today) {
+    if (start < FIRST_DATE || start > LAST_DATE) throw new Error('올바른 시작일을 선택해 주세요.');
+    if (ledger.periods.some((p) => p.start === start)) throw new Error('이미 같은 시작일의 관리 월이 있어요.');
+    if (ledger.periods.some((p) => p.month === month)) throw new Error('이미 저장된 관리 연월이에요.');
+    const trimmedTitle = String(title || '').trim();
+    if (!trimmedTitle) throw new Error('제목을 입력해 주세요.');
+    if (!isIntInRange(carry, -MAX_AMOUNT, MAX_AMOUNT)) throw new Error('올바른 전월 이월금을 입력해 주세요.');
+
+    let prevIndex = -1;
+    for (let i = ledger.periods.length - 1; i >= 0; i--) {
+      if (ledger.periods[i].start < start) {
+        prevIndex = i;
+        break;
+      }
+    }
+    const previous = prevIndex >= 0 ? ledger.periods[prevIndex] : null;
+    const nextExisting = prevIndex + 1 < ledger.periods.length ? ledger.periods[prevIndex + 1] : null;
+    const defaultEnd = minDate(LAST_DATE, addDays(start, 29));
+    const end = nextExisting ? minDate(defaultEnd, addDays(nextExisting.start, -1)) : defaultEnd;
+    if (end < start) throw new Error('다음 관리 월과 날짜가 겹쳐요.');
+
+    const before = prevIndex > 0 ? ledger.periods.slice(0, prevIndex) : [];
+    const after = nextExisting ? ledger.periods.slice(prevIndex + 1) : [];
+    const closed = previous ? closePeriod(previous, start, before) : null;
+    const history = closed ? before.concat([closed]) : before;
+
+    const displaced = previous
+      ? previous.entries.filter((e) => e.date >= start && (e.ruleId == null || e.date <= today))
+      : [];
+    if (displaced.some((e) => e.date > end)) {
+      throw new Error('새 기간 뒤에 옮길 거래가 있어요. 기존 거래 날짜를 먼저 확인해 주세요.');
+    }
+
+    const allowance = ledger.rules.find((r) => r.id === ledger.allowanceId && r.kind === Kind.INCOME) || null;
+    const onStart = allowance
+      ? displaced.find((e) => e.ruleId === allowance.id && e.date === start) || null
+      : null;
+    const moved = onStart ? displaced.filter((e) => e.id !== onStart.id) : displaced;
+    const allowanceEntry = allowance
+      ? onStart
+        ? { ...onStart, due: null }
+        : {
+            id: newId(),
+            name: allowance.name,
+            kind: allowance.kind,
+            amount: allowance.amount,
+            date: start,
+            account: allowance.account || '',
+            ruleId: allowance.id,
+            due: null,
+            memo: '',
+            unconfirmed: Boolean(allowance.variable),
+          }
+      : null;
+
+    const next = {
+      id: newId(),
+      month,
+      title: trimmedTitle,
+      start,
+      end,
+      carry,
+      entries: allowanceEntry ? moved.concat([allowanceEntry]) : moved,
+      rules: ledger.rules.map((r) => ({ ...r })),
+      allowanceId: allowance ? allowance.id : null,
+      extensionDays: 0,
+      skippedOccurrences: [],
+    };
+
+    const seededNext = seed(next, start, end, history.concat(after));
+    return {
+      ...ledger,
+      periods: history.concat([seededNext], after),
+    };
+  }
+
+  function updateCarry(ledger, periodId, carry) {
+    if (!isIntInRange(carry, -MAX_AMOUNT, MAX_AMOUNT)) throw new Error('올바른 전월 이월금을 입력해 주세요.');
+    const current = ledger.periods.find((p) => p.id === periodId);
+    if (!current) throw new Error('관리 월을 찾지 못했어요.');
+    return replacePeriod(ledger, { ...current, carry });
+  }
+
+  function previewPeriodChanges(ledger, periodId, start, end, today) {
+    const old = ledger.periods.find((p) => p.id === periodId);
+    if (!old) throw new Error('관리 월을 찾지 못했어요.');
+    const oldAllowance = old.allowanceId
+      ? old.entries.find((e) => e.ruleId === old.allowanceId && e.date === old.start && e.due == null) || null
+      : null;
+    const dropped = old.entries.filter((e) => {
+      if (oldAllowance && e.id === oldAllowance.id) return false;
+      return e.date < start || e.date > end;
+    });
+    const droppedFixed = dropped.filter((e) => e.kind === Kind.EXPENSE && e.ruleId != null && e.date > today);
+    const droppedOther = dropped.filter((e) => !(e.kind === Kind.EXPENSE && e.ruleId != null && e.date > today));
+    return {
+      droppedFixed,
+      droppedFixedSum: droppedFixed.reduce((acc, e) => acc + e.amount, 0),
+      droppedOther,
+      totalDropped: dropped.length,
+    };
+  }
+
+  function updatePeriod(ledger, periodId, month, title, start, end, carry, today, syncNextCarry) {
+    const index = ledger.periods.findIndex((p) => p.id === periodId);
+    if (index < 0) throw new Error('관리 월을 찾지 못했어요.');
+    const old = ledger.periods[index];
+    const trimmedTitle = String(title || '').trim();
+    if (!trimmedTitle) throw new Error('제목을 입력해 주세요.');
+    if (!isIntInRange(carry, -MAX_AMOUNT, MAX_AMOUNT)) throw new Error('올바른 전월 이월금을 입력해 주세요.');
+    if (ledger.periods.some((p) => p.id !== periodId && p.month === month)) {
+      throw new Error('이미 저장된 관리 연월이에요.');
+    }
+    if (start < FIRST_DATE || end > LAST_DATE || end < start) {
+      throw new Error('종료일은 시작일보다 같거나 뒤여야 해요.');
+    }
+    const previous = index > 0 ? ledger.periods[index - 1] : null;
+    const nextPeriod = index + 1 < ledger.periods.length ? ledger.periods[index + 1] : null;
+    if (previous && start <= previous.end) {
+      throw new Error('시작일은 직전 관리 월의 종료일보다 뒤여야 해요.');
+    }
+    if (nextPeriod && end >= nextPeriod.start) {
+      throw new Error('종료일은 다음 관리 월의 시작일보다 앞이어야 해요.');
+    }
+
+    const before = index > 0 ? ledger.periods.slice(0, index) : [];
+    const after = index + 1 < ledger.periods.length ? ledger.periods.slice(index + 1) : [];
+
+    const oldAllowance = old.allowanceId
+      ? old.entries.find((e) => e.ruleId === old.allowanceId && e.date === old.start && e.due == null) || null
+      : null;
+    const otherOldEntries = oldAllowance ? old.entries.filter((e) => e.id !== oldAllowance.id) : old.entries;
+    const movedAllowance = oldAllowance ? [{ ...oldAllowance, date: start }] : [];
+    const kept = movedAllowance.concat(otherOldEntries.filter((e) => e.date >= start && e.date <= end));
+
+    let updatedPeriod = {
+      ...old,
+      month,
+      title: trimmedTitle,
+      start,
+      end,
+      carry,
+      entries: kept,
+      extensionDays: 0,
+    };
+
+    const otherPeriods = before.concat(after);
+    if (start < old.start) {
+      updatedPeriod = seed(updatedPeriod, start, minDate(end, addDays(old.start, -1)), otherPeriods);
+    }
+    if (end > old.end) {
+      updatedPeriod = seed(updatedPeriod, maxDate(start, addDays(old.end, 1)), end, otherPeriods);
+    }
+
+    let updatedAfter = after;
+    if (syncNextCarry && nextPeriod) {
+      const newBalance = totals(ledger, updatedPeriod, today).balance;
+      updatedAfter = [{ ...nextPeriod, carry: newBalance }].concat(after.slice(1));
+    }
+
+    return {
+      ...ledger,
+      periods: before.concat([updatedPeriod], updatedAfter),
+    };
+  }
+
+  function deletePeriod(ledger, periodId) {
+    const index = ledger.periods.findIndex((p) => p.id === periodId);
+    if (index < 0) throw new Error('관리 월을 찾지 못했어요.');
+    return {
+      ...ledger,
+      periods: ledger.periods.filter((p) => p.id !== periodId),
+    };
+  }
+
+  function saveRule(ledger, rule, makesAllowance, today, applyToCurrent) {
+    const exists = ledger.rules.some((r) => r.id === rule.id);
+    const isExpense = rule.kind === Kind.EXPENSE;
+    const normalized = {
+      ...rule,
+      variable: Boolean(rule.variable),
+      shiftHoliday: isExpense ? Boolean(rule.shiftHoliday) : false,
+      notify: isExpense ? (rule.notify === undefined ? true : Boolean(rule.notify)) : false,
+    };
+    const updated = exists
+      ? ledger.rules.map((r) => (r.id === normalized.id ? normalized : r))
+      : ledger.rules.concat([normalized]);
+    let picked = ledger.allowanceId;
+    if (makesAllowance && normalized.kind === Kind.INCOME) picked = normalized.id;
+    else if (ledger.allowanceId === normalized.id) picked = null;
+
+    let result = { ...ledger, rules: updated, allowanceId: picked };
+    const current = latestPeriod(result);
+    if (!current) return result;
+
+    if (!exists) {
+      if (makesAllowance) return result;
+      const from = maxDate(current.start, today);
+      const additions = seed({ ...current, rules: [normalized] }, from, current.end, ledger.periods.slice(0, -1));
+      return replacePeriod(result, {
+        ...current,
+        entries: additions.entries,
+        rules: current.rules.concat([normalized]),
+      });
+    }
+
+    if (applyToCurrent) {
+      const oldRule = current.rules.find((r) => r.id === normalized.id) || ledger.rules.find((r) => r.id === normalized.id) || null;
+      const updatedPeriodRules = current.rules.some((r) => r.id === normalized.id)
+        ? current.rules.map((r) => (r.id === normalized.id ? normalized : r))
+        : current.rules.concat([normalized]);
+      const updatedEntries = [];
+      for (const e of current.entries) {
+        if (e.ruleId !== normalized.id || (e.date <= today && !e.unconfirmed)) {
+          updatedEntries.push(e);
+          continue;
+        }
+        let nextDate = e.date;
+        let nextDue = e.due;
+        let droppedByShift = false;
+        if (e.due != null && normalized.id !== current.allowanceId) {
+          const ym = yearMonthFromDate(e.due);
+          const oldAuto = oldRule ? effectiveDueDate(oldRule, ym) : { due: e.due, date: e.due };
+          const newAuto = effectiveDueDate(normalized, ym);
+          if (e.date === oldAuto.date || e.date === e.due) {
+            if (newAuto.date >= current.start && newAuto.date <= current.end) {
+              nextDate = newAuto.date;
+              nextDue = newAuto.due;
+            } else if (newAuto.date > current.end && normalized.shiftHoliday) {
+              droppedByShift = true;
+            }
+          }
+        }
+        if (!droppedByShift) {
+          updatedEntries.push({
+            ...e,
+            name: normalized.name,
+            kind: normalized.kind,
+            amount: normalized.amount,
+            account: normalized.account || '',
+            date: nextDate,
+            due: nextDue,
+            unconfirmed: Boolean(normalized.variable),
+          });
+        }
+      }
+      let nextCurrent = {
+        ...current,
+        rules: updatedPeriodRules,
+        entries: updatedEntries,
+      };
+      if (normalized.id !== current.allowanceId) {
+        const from = maxDate(nextCurrent.start, today);
+        const seeded = seed({ ...nextCurrent, rules: [normalized] }, from, nextCurrent.end, ledger.periods.slice(0, -1));
+        nextCurrent = { ...nextCurrent, entries: seeded.entries };
+      }
+      result = replacePeriod(result, nextCurrent);
+    }
+    return result;
+  }
+
+  function deleteRule(ledger, ruleId) {
+    if (!ledger.rules.some((r) => r.id === ruleId)) throw new Error('고정비 일정을 찾지 못했어요.');
+    return {
+      ...ledger,
+      rules: ledger.rules.filter((r) => r.id !== ruleId),
+      allowanceId: ledger.allowanceId === ruleId ? null : ledger.allowanceId,
+    };
+  }
+
+  function saveEntry(ledger, period, entry, today, prepay) {
+    const current = ledger.periods.find((p) => p.id === period.id);
+    if (!current) throw new Error('관리 월을 찾지 못했어요.');
+    const old = current.entries.find((e) => e.id === entry.id) || null;
+    if (entry.date < current.start || entry.date > current.end) {
+      throw new Error('관리 기간에 속한 날짜를 선택해 주세요.');
+    }
+    if (!isIntInRange(entry.amount, 1, MAX_AMOUNT)) {
+      throw new Error('올바른 금액을 입력해 주세요.');
+    }
+    if (prepay) {
+      if (!old || old.kind !== Kind.EXPENSE || old.due == null || old.date <= today) {
+        throw new Error('선결제할 수 있는 고정비를 선택해 주세요.');
+      }
+      if (entry.date > today || entry.date >= old.date) {
+        throw new Error('실제로 미리 결제한 날짜를 선택해 주세요.');
+      }
+    }
+    const normalized = { ...entry, unconfirmed: Boolean(entry.unconfirmed) };
+    const entries = old
+      ? current.entries.map((e) => (e.id === normalized.id ? normalized : e))
+      : current.entries.concat([normalized]);
+    return replacePeriod(ledger, { ...current, entries });
+  }
+
+  function deleteEntry(ledger, periodId, entryId) {
+    const current = ledger.periods.find((p) => p.id === periodId);
+    if (!current) throw new Error('관리 월을 찾지 못했어요.');
+    const target = current.entries.find((e) => e.id === entryId);
+    if (!target) throw new Error('거래를 찾지 못했어요.');
+    const key = occurrenceKey(target);
+    const skipped = new Set(current.skippedOccurrences || []);
+    if (key) skipped.add(key);
+    return replacePeriod(ledger, {
+      ...current,
+      entries: current.entries.filter((e) => e.id !== entryId),
+      skippedOccurrences: Array.from(skipped),
+    });
+  }
+
+  function updateReminder(ledger, reminder) {
+    if (!isIntInRange(reminder.hour, 0, 23) || !isIntInRange(reminder.minute, 0, 59)) {
+      throw new Error('올바른 알림 시간을 선택해 주세요.');
+    }
+    return {
+      ...ledger,
+      reminder: {
+        enabled: Boolean(reminder.enabled),
+        hour: reminder.hour,
+        minute: reminder.minute,
+        dayBefore: Boolean(reminder.dayBefore),
+        sameDay: Boolean(reminder.sameDay),
+        defaultHourVersion: REMINDER_TIME_VERSION,
+      },
+    };
+  }
+
+  function findRuleForEntry(ledger, period, ruleId) {
+    if (!ruleId) return null;
+    return (
+      ledger.rules.find((r) => r.id === ruleId) ||
+      (period && period.rules ? period.rules.find((r) => r.id === ruleId) : null) ||
+      null
+    );
+  }
+
+  function isHolidayShiftedEntry(ledger, period, entry) {
+    if (!entry || entry.kind !== Kind.EXPENSE || !entry.ruleId || !entry.due) return false;
+    if (entry.date <= entry.due || !isHoliday(entry.due)) return false;
+    if (entry.date !== nextBusinessDay(entry.due)) return false;
+    const rule = findRuleForEntry(ledger, period, entry.ruleId);
+    return rule ? Boolean(rule.shiftHoliday) : true;
+  }
+
+  function bizDayLabel(iso) {
+    const { m, d } = parseDateParts(iso);
+    return `${m}/${d}(${weekdayShort(iso)})`;
+  }
+
+  function collectNotifications(ledger, targetDate) {
+    const rem = ledger.reminder || defaultReminder();
+    if (!rem.enabled) return [];
+
+    const bookedOccurrences = new Set();
+    for (const p of ledger.periods) {
+      for (const sk of p.skippedOccurrences || []) bookedOccurrences.add(sk);
+      for (const e of p.entries) {
+        const key = occurrenceKey(e);
+        if (key) bookedOccurrences.add(key);
+      }
+    }
+
+    const items = [];
+    const tomorrow = addDays(targetDate, 1);
+
+    for (const period of ledger.periods) {
+      for (const entry of period.entries) {
+        if (entry.kind !== Kind.EXPENSE || entry.ruleId == null) continue;
+        const rule = findRuleForEntry(ledger, period, entry.ruleId);
+        if (rule && rule.notify === false) continue;
+
+        const shifted = isHolidayShiftedEntry(ledger, period, entry);
+        if (shifted) {
+          const due = entry.due;
+          const dueDay = parseDateParts(due).d;
+          const bizDate = entry.date;
+          const bizLabel = bizDayLabel(bizDate);
+          const focusDate = due >= period.start && due <= period.end ? due : bizDate;
+
+          if (rem.dayBefore && targetDate === addDays(due, -1)) {
+            const amtText = entry.unconfirmed ? `예상 ${money(entry.amount)}` : money(entry.amount);
+            items.push({
+              key: `shift-before-${entry.id}`,
+              periodId: period.id,
+              date: bizDate,
+              focusDate,
+              kind: 'SHIFT_BEFORE',
+              unconfirmed: false,
+              text: `내일은 ${dueDay}일 ${entry.name}(${amtText}) 예정일이지만, 휴일이라 다음 영업일(${bizLabel})에 출금될 예정이에요.`,
+            });
+          }
+          if (rem.sameDay && targetDate === due) {
+            const text = entry.unconfirmed
+              ? `오늘은 ${dueDay}일(휴일) ${entry.name} 예정일이지만, 휴일이라 다음 영업일(${bizLabel})에 출금될 예정이에요.`
+              : `오늘은 ${dueDay}일(휴일) ${entry.name} 예정일이지만, 휴일이라 다음 영업일(${bizLabel})에 ${money(entry.amount)}이 출금될 예정이에요.`;
+            items.push({
+              key: `shift-due-${entry.id}`,
+              periodId: period.id,
+              date: bizDate,
+              focusDate,
+              kind: 'SHIFT_DUE',
+              unconfirmed: false,
+              text,
+            });
+          }
+          if (rem.sameDay && targetDate === bizDate) {
+            const text = entry.unconfirmed
+              ? `오늘(영업일) 이연된 ${entry.name} 결제일이에요. 실제 지출 금액을 입력해 주세요.`
+              : `오늘(영업일) 이연된 ${entry.name}으로 ${money(entry.amount)} 지출이 있을 예정이에요.`;
+            items.push({
+              key: `shift-biz-${entry.id}`,
+              periodId: period.id,
+              date: bizDate,
+              focusDate: bizDate,
+              kind: 'SHIFT_BIZ',
+              unconfirmed: Boolean(entry.unconfirmed),
+              text,
+            });
+          }
+        } else {
+          if (rem.sameDay && entry.date === targetDate) {
+            const d = parseDateParts(entry.date).d;
+            const text = entry.unconfirmed
+              ? `오늘은 ${d}일 ${entry.name} 결제일이에요. 실제 지출 금액을 입력해 주세요.`
+              : `오늘은 ${d}일 ${entry.name}으로 ${money(entry.amount)} 지출이 있을 예정이에요.`;
+            items.push({
+              key: `fixed-today-${entry.id}`,
+              periodId: period.id,
+              date: entry.date,
+              focusDate: entry.date,
+              kind: 'SAME_DAY',
+              unconfirmed: Boolean(entry.unconfirmed),
+              text,
+            });
+          } else if (rem.dayBefore && entry.date === tomorrow) {
+            const d = parseDateParts(entry.date).d;
+            items.push({
+              key: `fixed-tomorrow-${entry.id}`,
+              periodId: period.id,
+              date: entry.date,
+              focusDate: entry.date,
+              kind: 'DAY_BEFORE',
+              unconfirmed: false,
+              text: `내일은 ${d}일 ${entry.name}으로 ${money(entry.amount)} 지출이 있을 예정이에요.`,
+            });
+          }
+        }
+      }
+    }
+
+    // Overflow holiday-shifted rules whose next business day goes beyond latest period's end
+    const latest = latestPeriod(ledger);
+    if (latest) {
+      const finalMonth = yearMonthFromDate(latest.end);
+      let ym = yearMonthFromDate(latest.start);
+      while (true) {
+        for (const rule of latest.rules) {
+          if (rule.id === latest.allowanceId || rule.kind !== Kind.EXPENSE) continue;
+          const liveRule = ledger.rules.find((r) => r.id === rule.id) || rule;
+          if (liveRule.kind !== Kind.EXPENSE || !liveRule.shiftHoliday || liveRule.notify === false) continue;
+          const due = `${ym}-${pad2(Math.min(liveRule.day, daysInMonth(ym)))}`;
+          if (due < latest.start || due > latest.end || !isHoliday(due)) continue;
+          const bizDate = nextBusinessDay(due);
+          if (bizDate <= latest.end) continue;
+          const occKey = `${rule.id}|${ym}`;
+          if (bookedOccurrences.has(occKey)) continue;
+
+          const dueDay = parseDateParts(due).d;
+          const bizLabel = bizDayLabel(bizDate);
+          if (rem.dayBefore && targetDate === addDays(due, -1)) {
+            items.push({
+              key: `overflow-before-${occKey}`,
+              periodId: latest.id,
+              date: due,
+              focusDate: due,
+              action: 'EXTEND_PERIOD',
+              kind: 'OVERFLOW_BEFORE',
+              unconfirmed: false,
+              text: `내일은 ${dueDay}일 ${liveRule.name}(${money(liveRule.amount)}) 예정일이지만, 휴일이라 다음 영업일(${bizLabel})에 출금될 예정이에요. 기간 수정으로 날짜를 추가하거나 새 관리 월을 만들어 주세요.`,
+            });
+          }
+          if (rem.sameDay && targetDate === due) {
+            items.push({
+              key: `overflow-due-${occKey}`,
+              periodId: latest.id,
+              date: due,
+              focusDate: due,
+              action: 'EXTEND_PERIOD',
+              kind: 'OVERFLOW_DUE',
+              unconfirmed: false,
+              text: `오늘은 ${dueDay}일(휴일) ${liveRule.name} 예정일이지만, 휴일이라 다음 영업일(${bizLabel})에 ${money(liveRule.amount)}이 출금될 예정이에요. 현재 관리 월 기간을 넘어가니 기간 수정으로 날짜를 추가하거나 새 관리 월을 만들어 주세요.`,
+            });
+          }
+        }
+        if (ym === finalMonth) break;
+        ym = nextYearMonth(ym);
+      }
+    }
+
+    return items;
+  }
+
+  function initialDayIndex(start, end, today) {
+    const count = daysBetween(start, end) + 1;
+    const preferred = daysBetween(start, addDays(today, -5));
+    return Math.max(0, Math.min(preferred, Math.max(0, count - VISIBLE_DAYS)));
+  }
+
+  global.JokjebiLedger = {
+    VISIBLE_DAYS,
+    MAX_AMOUNT,
+    FIRST_DATE,
+    LAST_DATE,
+    REMINDER_TIME_VERSION,
+    Kind,
+    defaultReminder,
+    parseDateParts,
+    formatDate,
+    dateToEpochDay,
+    epochDayToDate,
+    addDays,
+    daysBetween,
+    parseYearMonth,
+    formatYearMonth,
+    yearMonthFromDate,
+    nextYearMonth,
+    prevYearMonth,
+    dayOfWeek,
+    weekdayShort,
+    isHoliday,
+    nextBusinessDay,
+    effectiveDueDate,
+    daysInMonth,
+    addMonthsToDate,
+    minDate,
+    maxDate,
+    clampDate,
+    seoulToday,
+    newId,
+    money,
+    shortDate,
+    monthLabel,
+    monthNumber,
+    isIntInRange,
+    createEmptyLedger,
+    latestPeriod,
+    totals,
+    days,
+    carryFor,
+    startPeriod,
+    updateCarry,
+    previewPeriodChanges,
+    updatePeriod,
+    deletePeriod,
+    saveRule,
+    deleteRule,
+    saveEntry,
+    deleteEntry,
+    updateReminder,
+    isHolidayShiftedEntry,
+    collectNotifications,
+    initialDayIndex,
+  };
+})(window);
+
+(function (global) {
+  'use strict';
+
+  const L = global.JokjebiLedger;
+
+  function encodeBackup(ledger) {
+    const rem = ledger.reminder || L.defaultReminder();
+    const payload = {
+      version: 2,
+      state: {
+        spendBudget: ledger.spendBudget,
+        allowanceId: ledger.allowanceId ?? null,
+        reminder: {
+          enabled: Boolean(rem.enabled),
+          hour: rem.hour,
+          minute: rem.minute,
+          dayBefore: Boolean(rem.dayBefore),
+          sameDay: Boolean(rem.sameDay),
+          defaultHourVersion: rem.defaultHourVersion ?? L.REMINDER_TIME_VERSION,
+        },
+        rules: ledger.rules.map((r) => ({
+          id: r.id,
+          name: r.name,
+          kind: r.kind,
+          day: r.day,
+          amount: r.amount,
+          account: r.account || '',
+          variable: Boolean(r.variable),
+          shiftHoliday: r.kind === 'EXPENSE' ? Boolean(r.shiftHoliday) : false,
+          notify: r.kind === 'EXPENSE' ? (r.notify === undefined ? true : Boolean(r.notify)) : false,
+        })),
+        periods: ledger.periods.map((p) => ({
+          id: p.id,
+          month: p.month,
+          title: p.title,
+          start: p.start,
+          end: p.end,
+          carry: p.carry,
+          entries: p.entries.map((e) => ({
+            id: e.id,
+            name: e.name,
+            kind: e.kind,
+            amount: e.amount,
+            date: e.date,
+            account: e.account || '',
+            ruleId: e.ruleId ?? null,
+            due: e.due ?? null,
+            memo: e.memo || '',
+            unconfirmed: Boolean(e.unconfirmed),
+          })),
+          rules: p.rules.map((r) => ({
+            id: r.id,
+            name: r.name,
+            kind: r.kind,
+            day: r.day,
+            amount: r.amount,
+            account: r.account || '',
+            variable: Boolean(r.variable),
+            shiftHoliday: r.kind === 'EXPENSE' ? Boolean(r.shiftHoliday) : false,
+            notify: r.kind === 'EXPENSE' ? (r.notify === undefined ? true : Boolean(r.notify)) : false,
+          })),
+          allowanceId: p.allowanceId ?? null,
+          extensionDays: p.extensionDays || 0,
+          skippedOccurrences: p.skippedOccurrences || [],
+        })),
+      },
+    };
+    return JSON.stringify(payload, null, 2);
+  }
+
+  function reqString(obj, key) {
+    if (!obj || typeof obj[key] !== 'string') throw new Error(`문자열이 필요해요: ${key}`);
+    return obj[key];
+  }
+
+  function optString(obj, key) {
+    if (!obj || obj[key] === undefined || obj[key] === null) return null;
+    if (typeof obj[key] !== 'string') throw new Error(`문자열이 필요해요: ${key}`);
+    return obj[key];
+  }
+
+  function reqInt(obj, key) {
+    if (!obj || typeof obj[key] !== 'number' || !Number.isInteger(obj[key])) {
+      throw new Error(`정수가 필요해요: ${key}`);
+    }
+    return obj[key];
+  }
+
+  function reqArray(obj, key) {
+    if (!obj || !Array.isArray(obj[key])) throw new Error(`배열이 필요해요: ${key}`);
+    return obj[key];
+  }
+
+  function reqKind(value) {
+    if (value !== 'EXPENSE' && value !== 'INCOME') throw new Error('알 수 없는 거래 유형이에요.');
+    return value;
+  }
+
+  function legacyKind(type) {
+    if (type === 'income') return 'INCOME';
+    if (type === 'expense' || type === 'investment' || type === 'exchange' || type === 'saving') {
+      return 'EXPENSE';
+    }
+    throw new Error('알 수 없는 거래 유형이에요.');
+  }
+
+  function decodeReminder(value) {
+    if (!value || typeof value !== 'object') return L.defaultReminder();
+    const ver = value.defaultHourVersion === undefined || value.defaultHourVersion === null
+      ? 1
+      : reqInt(value, 'defaultHourVersion');
+    const migrated = ver < L.REMINDER_TIME_VERSION;
+    return {
+      enabled: value.enabled === undefined ? true : Boolean(value.enabled),
+      hour: migrated ? 9 : (value.hour === undefined ? 9 : reqInt(value, 'hour')),
+      minute: migrated ? 0 : (value.minute === undefined ? 0 : reqInt(value, 'minute')),
+      dayBefore: value.dayBefore === undefined ? true : Boolean(value.dayBefore),
+      sameDay: value.sameDay === undefined ? true : Boolean(value.sameDay),
+      defaultHourVersion: L.REMINDER_TIME_VERSION,
+    };
+  }
+
+  function decodeRule(value) {
+    const kind = reqKind(reqString(value, 'kind'));
+    const isExpense = kind === 'EXPENSE';
+    return {
+      id: reqString(value, 'id'),
+      name: reqString(value, 'name'),
+      kind,
+      day: reqInt(value, 'day'),
+      amount: reqInt(value, 'amount'),
+      account: reqString(value, 'account'),
+      variable: Boolean(value.variable),
+      shiftHoliday: isExpense ? Boolean(value.shiftHoliday) : false,
+      notify: isExpense ? (value.notify === undefined ? true : Boolean(value.notify)) : false,
+    };
+  }
+
+  function decodeEntry(value) {
+    const due = optString(value, 'due');
+    if (due !== null) L.parseDateParts(due);
+    const date = reqString(value, 'date');
+    L.parseDateParts(date);
+    return {
+      id: reqString(value, 'id'),
+      name: reqString(value, 'name'),
+      kind: reqKind(reqString(value, 'kind')),
+      amount: reqInt(value, 'amount'),
+      date,
+      account: reqString(value, 'account'),
+      ruleId: optString(value, 'ruleId'),
+      due,
+      memo: optString(value, 'memo') || '',
+      unconfirmed: Boolean(value.unconfirmed),
+    };
+  }
+
+  function decodePeriod(value) {
+    const start = reqString(value, 'start');
+    const end = reqString(value, 'end');
+    L.parseDateParts(start);
+    L.parseDateParts(end);
+    const month = reqString(value, 'month');
+    L.parseYearMonth(month);
+    const extensionDays = Object.prototype.hasOwnProperty.call(value, 'extensionDays')
+      ? Math.max(0, reqInt(value, 'extensionDays'))
+      : 0;
+    const skippedOccurrences = Array.isArray(value.skippedOccurrences)
+      ? value.skippedOccurrences.filter((x) => typeof x === 'string')
+      : [];
+    return {
+      id: reqString(value, 'id'),
+      month,
+      title: reqString(value, 'title'),
+      start,
+      end,
+      carry: reqInt(value, 'carry'),
+      entries: reqArray(value, 'entries').map(decodeEntry),
+      rules: reqArray(value, 'rules').map(decodeRule),
+      allowanceId: optString(value, 'allowanceId'),
+      extensionDays,
+      skippedOccurrences,
+    };
+  }
+
+  function decodeLegacy(state) {
+    const accounts = new Map();
+    for (const acc of reqArray(state, 'accounts')) {
+      accounts.set(reqString(acc, 'id'), reqString(acc, 'name'));
+    }
+    const oldRules = reqArray(state, 'rules');
+    const templates = {
+      r0: ['휴대폰 요금', 'expense', '4', '24000', 'a2', '월 4일은 임시 설정'],
+      r1: ['엔화 환전', 'exchange', '4', '100000', 'a2', '하나 트래블로그'],
+      r2: ['월급', 'income', '10', '400000', 'a1', '예상 금액'],
+      r3: ['SCHG 3주 자동매수', 'investment', '11', '150000', 'a1', '실제 체결일과 금액은 달라질 수 있음'],
+      r4: ['K-패스 교통비', 'expense', '15', '90000', 'a1', '20시 · 예상 80,000~100,000원'],
+      r5: ['용돈', 'income', '29', '500000', 'a0', '28~30일 · 실제 수령일에 새 관리 월 시작'],
+    };
+
+    const months = reqArray(state, 'months')
+      .slice()
+      .sort((a, b) => {
+        const sa = reqString(a, 'start');
+        const sb = reqString(b, 'start');
+        return sa < sb ? -1 : sa > sb ? 1 : 0;
+      });
+
+    const activeRules = oldRules.filter((rule) => {
+      const fields = ['name', 'type', 'day', 'amount', 'account', 'note'].map((k) =>
+        rule[k] === undefined || rule[k] === null ? '' : String(rule[k])
+      );
+      const active = rule.active === undefined ? true : Boolean(rule.active);
+      const id = reqString(rule, 'id');
+      const tpl = templates[id];
+      const matchesTemplate = tpl && tpl.every((v, idx) => v === fields[idx]);
+      return active && reqString(rule, 'type') !== 'transfer' && (months.length > 0 || !matchesTemplate);
+    });
+
+    const rules = activeRules.map((r) => {
+      const kind = legacyKind(reqString(r, 'type'));
+      return {
+        id: reqString(r, 'id'),
+        name: reqString(r, 'name'),
+        kind,
+        day: reqInt(r, 'day'),
+        amount: reqInt(r, 'amount'),
+        account: accounts.get(reqString(r, 'account')) || '',
+        variable: false,
+        shiftHoliday: false,
+        notify: kind === 'EXPENSE',
+      };
+    });
+
+    const allowanceIds = new Set(
+      oldRules
+        .filter((r) => Boolean(r.startsMonth) && reqString(r, 'type') === 'income')
+        .map((r) => reqString(r, 'id'))
+    );
+    const allowance = (rules.find((r) => allowanceIds.has(r.id)) || {}).id || null;
+
+    const entriesByMonth = new Map();
+    for (const m of months) entriesByMonth.set(reqString(m, 'id'), []);
+
+    for (let i = 0; i < months.length; i++) {
+      const month = months[i];
+      const monthStart = reqString(month, 'start');
+      L.parseDateParts(monthStart);
+      const nextStart = i + 1 < months.length ? reqString(months[i + 1], 'start') : null;
+      for (const item of reqArray(month, 'entries')) {
+        const type = reqString(item, 'type');
+        const status = reqString(item, 'status');
+        if (type === 'transfer' || status === 'canceled') continue;
+        const date = reqString(item, 'date');
+        L.parseDateParts(date);
+        if (date < monthStart || date > L.LAST_DATE) throw new Error('거래 날짜가 올바르지 않아요.');
+        let target = month;
+        if (nextStart && date >= nextStart) {
+          if (status !== 'done') continue;
+          for (let j = months.length - 1; j >= 0; j--) {
+            if (reqString(months[j], 'start') <= date) {
+              target = months[j];
+              break;
+            }
+          }
+        }
+        const ruleId = optString(item, 'ruleId');
+        const due = ruleId == null || (allowanceIds.has(ruleId) && date === monthStart) ? null : date;
+        entriesByMonth.get(reqString(target, 'id')).push({
+          id: reqString(item, 'id'),
+          name: reqString(item, 'name'),
+          kind: legacyKind(type),
+          amount: reqInt(item, 'amount'),
+          date,
+          account: accounts.get(reqString(item, 'account')) || '',
+          ruleId,
+          due,
+          memo: '',
+          unconfirmed: false,
+        });
+      }
+    }
+
+    const periods = months.map((month, i) => {
+      const ym = reqString(month, 'title');
+      const { m } = L.parseYearMonth(ym);
+      const start = reqString(month, 'start');
+      const entries = entriesByMonth.get(reqString(month, 'id'));
+      let end;
+      if (i + 1 < months.length) {
+        end = L.addDays(reqString(months[i + 1], 'start'), -1);
+      } else {
+        const baseEnd = L.minDate(L.addDays(start, 29), L.LAST_DATE);
+        const maxEntryDate = entries.reduce((acc, e) => (e.date > acc ? e.date : acc), start);
+        end = L.maxDate(baseEnd, maxEntryDate);
+      }
+      return {
+        id: reqString(month, 'id'),
+        month: ym,
+        title: `${m}월 달력 가계부`,
+        start,
+        end,
+        carry: reqInt(month, 'carry'),
+        entries,
+        rules: rules.map((r) => ({ ...r })),
+        allowanceId: allowance,
+        extensionDays: 0,
+        skippedOccurrences: [],
+      };
+    });
+
+    return {
+      periods,
+      rules,
+      allowanceId: allowance,
+      spendBudget: reqInt(state, 'dateCost'),
+      reminder: L.defaultReminder(),
+    };
+  }
+
+  function validateLedger(ledger) {
+    function checkRules(rules, allowanceId) {
+      const ids = new Set();
+      for (const r of rules) {
+        if (!r.id || !r.id.trim() || ids.has(r.id)) throw new Error('중복되거나 비어 있는 규칙 ID예요.');
+        ids.add(r.id);
+        if (!r.name || !r.name.trim()) throw new Error('규칙 이름이 비어 있어요.');
+        if (!L.isIntInRange(r.day, 1, 31)) throw new Error('규칙 예정일이 올바르지 않아요.');
+        if (!L.isIntInRange(r.amount, 1, L.MAX_AMOUNT)) throw new Error('규칙 금액이 올바르지 않아요.');
+      }
+      if (allowanceId != null && !rules.some((r) => r.id === allowanceId && r.kind === 'INCOME')) {
+        throw new Error('관리 월 시작일 자동 반영 규칙이 올바르지 않아요.');
+      }
+    }
+
+    if (!L.isIntInRange(ledger.spendBudget, 1, L.MAX_AMOUNT)) {
+      throw new Error('소비 1회 예산이 올바르지 않아요.');
+    }
+    const rem = ledger.reminder || L.defaultReminder();
+    if (!L.isIntInRange(rem.hour, 0, 23) || !L.isIntInRange(rem.minute, 0, 59)) {
+      throw new Error('알림 시간이 올바르지 않아요.');
+    }
+    checkRules(ledger.rules, ledger.allowanceId);
+
+    const periodIds = new Set();
+    const periodMonths = new Set();
+    const entryIds = new Set();
+    for (let i = 0; i < ledger.periods.length; i++) {
+      const p = ledger.periods[i];
+      if (!p.id || !p.id.trim() || periodIds.has(p.id)) throw new Error('관리 월 ID가 올바르지 않아요.');
+      periodIds.add(p.id);
+      if (periodMonths.has(p.month)) throw new Error('중복된 관리 연월이 있어요.');
+      periodMonths.add(p.month);
+      if (!p.title || !p.title.trim()) throw new Error('관리 월 제목이 비어 있어요.');
+      L.parseYearMonth(p.month);
+      L.parseDateParts(p.start);
+      L.parseDateParts(p.end);
+      if (p.start < L.FIRST_DATE || p.end < p.start || p.end > L.LAST_DATE) {
+        throw new Error('관리 기간이 올바르지 않아요.');
+      }
+      // Gaps between periods are allowed; overlaps are not.
+      if (i > 0 && ledger.periods[i - 1].end >= p.start) {
+        throw new Error('관리 기간이 서로 겹쳐 있어요.');
+      }
+      if (!L.isIntInRange(p.carry, -L.MAX_AMOUNT, L.MAX_AMOUNT)) {
+        throw new Error('전월 이월금이 올바르지 않아요.');
+      }
+      checkRules(p.rules, p.allowanceId);
+      for (const e of p.entries) {
+        if (!e.id || !e.id.trim() || entryIds.has(e.id)) throw new Error('거래 ID가 올바르지 않아요.');
+        entryIds.add(e.id);
+        if (!e.name || !e.name.trim()) throw new Error('거래 이름이 비어 있어요.');
+        if (e.date < p.start || e.date > p.end) throw new Error('거래 날짜가 관리 기간 밖이에요.');
+        if (!L.isIntInRange(e.amount, 1, L.MAX_AMOUNT)) throw new Error('거래 금액이 올바르지 않아요.');
+        if (e.due != null) {
+          if (!e.ruleId || e.due < L.FIRST_DATE || e.due > L.LAST_DATE) {
+            throw new Error('예정 거래 정보가 올바르지 않아요.');
+          }
+        }
+      }
+    }
+  }
+
+  function decodeBackup(bundleOrText) {
+    const bundle =
+      typeof bundleOrText === 'string'
+        ? JSON.parse(bundleOrText.replace(/^\uFEFF/, ''))
+        : bundleOrText;
+    if (!bundle || typeof bundle !== 'object') throw new Error('백업 형식이 올바르지 않아요.');
+    const state = bundle.state;
+    if (!state || typeof state !== 'object') throw new Error('백업 상태가 비어 있어요.');
+    const version = reqInt(bundle, 'version');
+    let ledger;
+    if (version === 1) {
+      ledger = decodeLegacy(state);
+    } else if (version === 2) {
+      const periods = reqArray(state, 'periods');
+      ledger = {
+        periods: periods.map((p) => decodePeriod(p)),
+        rules: reqArray(state, 'rules').map(decodeRule),
+        allowanceId: optString(state, 'allowanceId'),
+        spendBudget: reqInt(state, 'spendBudget'),
+        reminder: decodeReminder(state.reminder),
+      };
+    } else {
+      throw new Error('지원하지 않는 백업 버전이에요.');
+    }
+    validateLedger(ledger);
+    return ledger;
+  }
+
+  // Pure JS OOXML (.xlsx) generator using STORED ZIP entries (zero external dependencies)
+  function escapeXml(value) {
+    let out = '';
+    for (const ch of String(value)) {
+      const code = ch.codePointAt(0);
+      if (code === 38) out += '&amp;';
+      else if (code === 60) out += '&lt;';
+      else if (code === 62) out += '&gt;';
+      else if (code === 13) out += '&#13;';
+      else if (
+        code === 9 ||
+        code === 10 ||
+        (code >= 32 && code <= 0xd7ff) ||
+        (code >= 0xe000 && code <= 0xfffd) ||
+        (code >= 0x10000 && code <= 0x10ffff)
+      ) {
+        out += ch;
+      }
+    }
+    return out;
+  }
+
+  const CRC_TABLE = (function () {
+    const table = new Uint32Array(256);
+    for (let i = 0; i < 256; i++) {
+      let c = i;
+      for (let k = 0; k < 8; k++) {
+        c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+      }
+      table[i] = c >>> 0;
+    }
+    return table;
+  })();
+
+  function crc32(bytes) {
+    let c = 0xffffffff;
+    for (let i = 0; i < bytes.length; i++) {
+      c = CRC_TABLE[(c ^ bytes[i]) & 0xff] ^ (c >>> 8);
+    }
+    return (c ^ 0xffffffff) >>> 0;
+  }
+
+  function buildZip(files) {
+    const encoder = new TextEncoder();
+    const localParts = [];
+    const centralParts = [];
+    let offset = 0;
+
+    for (const file of files) {
+      const nameBytes = encoder.encode(file.name);
+      const dataBytes = encoder.encode(file.content);
+      const crc = crc32(dataBytes);
+
+      const local = new Uint8Array(30 + nameBytes.length);
+      const lv = new DataView(local.buffer);
+      lv.setUint32(0, 0x04034b50, true);
+      lv.setUint16(4, 20, true);
+      lv.setUint16(6, 0x0800, true);
+      lv.setUint16(8, 0, true);
+      lv.setUint16(10, 0, true);
+      lv.setUint16(12, 0x21, true);
+      lv.setUint32(14, crc, true);
+      lv.setUint32(18, dataBytes.length, true);
+      lv.setUint32(22, dataBytes.length, true);
+      lv.setUint16(26, nameBytes.length, true);
+      lv.setUint16(28, 0, true);
+      local.set(nameBytes, 30);
+
+      localParts.push(local, dataBytes);
+
+      const central = new Uint8Array(46 + nameBytes.length);
+      const cv = new DataView(central.buffer);
+      cv.setUint32(0, 0x02014b50, true);
+      cv.setUint16(4, 20, true);
+      cv.setUint16(6, 20, true);
+      cv.setUint16(8, 0x0800, true);
+      cv.setUint16(10, 0, true);
+      cv.setUint16(12, 0, true);
+      cv.setUint16(14, 0x21, true);
+      cv.setUint32(16, crc, true);
+      cv.setUint32(20, dataBytes.length, true);
+      cv.setUint32(24, dataBytes.length, true);
+      cv.setUint16(28, nameBytes.length, true);
+      cv.setUint16(30, 0, true);
+      cv.setUint16(32, 0, true);
+      cv.setUint16(34, 0, true);
+      cv.setUint16(36, 0, true);
+      cv.setUint32(38, 0, true);
+      cv.setUint32(42, offset, true);
+      central.set(nameBytes, 46);
+      centralParts.push(central);
+
+      offset += local.length + dataBytes.length;
+    }
+
+    const centralSize = centralParts.reduce((s, p) => s + p.length, 0);
+    const eocd = new Uint8Array(22);
+    const ev = new DataView(eocd.buffer);
+    ev.setUint32(0, 0x06054b50, true);
+    ev.setUint16(4, 0, true);
+    ev.setUint16(6, 0, true);
+    ev.setUint16(8, files.length, true);
+    ev.setUint16(10, files.length, true);
+    ev.setUint32(12, centralSize, true);
+    ev.setUint32(16, offset, true);
+    ev.setUint16(20, 0, true);
+
+    const totalLen = offset + centralSize + eocd.length;
+    const out = new Uint8Array(totalLen);
+    let pos = 0;
+    for (const part of localParts) {
+      out.set(part, pos);
+      pos += part.length;
+    }
+    for (const part of centralParts) {
+      out.set(part, pos);
+      pos += part.length;
+    }
+    out.set(eocd, pos);
+    return out;
+  }
+
+  function buildExcelBytes(period, options) {
+    const opts = options || {};
+    const includeFuture = opts.includeFuture !== undefined ? Boolean(opts.includeFuture) : true;
+    const today = opts.today || L.seoulToday();
+    const pkgNs = 'http://schemas.openxmlformats.org/package/2006';
+    const docNs = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+    const sheetNs = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+    const header = '<?xml version="1.0" encoding="UTF-8"?>';
+
+    function makeRow(rowNum, cells) {
+      let s = `<row r="${rowNum}">`;
+      for (let i = 0; i < cells.length; i++) {
+        const ref = `${String.fromCharCode(65 + i)}${rowNum}`;
+        const cell = cells[i];
+        if (typeof cell === 'number') {
+          s += `<c r="${ref}"><v>${cell}</v></c>`;
+        } else {
+          s += `<c r="${ref}" t="inlineStr"><is><t xml:space="preserve">${escapeXml(cell)}</t></is></c>`;
+        }
+      }
+      s += '</row>';
+      return s;
+    }
+
+    const filtered = includeFuture
+      ? period.entries.slice()
+      : period.entries.filter((e) => e.date <= today);
+    const sorted = filtered.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+    let sheetXml =
+      `${header}<worksheet xmlns="${sheetNs}"><cols>` +
+      '<col min="1" max="2" width="15" customWidth="1"/>' +
+      '<col min="3" max="3" width="28" customWidth="1"/>' +
+      '<col min="4" max="6" width="17" customWidth="1"/>' +
+      '<col min="7" max="7" width="24" customWidth="1"/>' +
+      '</cols><sheetData>';
+    sheetXml += makeRow(1, ['날짜', '관리 월', '거래 이름', '수입·지출 구분', '금액', '계좌명', '메모']);
+    for (let i = 0; i < sorted.length; i++) {
+      const e = sorted[i];
+      const isFuture = e.date > today;
+      const kindLabel = isFuture ? `${L.Kind.label(e.kind)} (예정)` : L.Kind.label(e.kind);
+      sheetXml += makeRow(i + 2, [
+        e.date,
+        period.month,
+        e.name,
+        kindLabel,
+        e.amount,
+        e.account || '',
+        e.memo || '',
+      ]);
+    }
+    sheetXml += '</sheetData></worksheet>';
+
+    return buildZip([
+      {
+        name: '[Content_Types].xml',
+        content:
+          `${header}<Types xmlns="${pkgNs}/content-types">` +
+          '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+          '<Default Extension="xml" ContentType="application/xml"/>' +
+          '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' +
+          '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' +
+          '</Types>',
+      },
+      {
+        name: '_rels/.rels',
+        content:
+          `${header}<Relationships xmlns="${pkgNs}/relationships">` +
+          `<Relationship Id="rId1" Type="${docNs}/officeDocument" Target="xl/workbook.xml"/>` +
+          '</Relationships>',
+      },
+      {
+        name: 'xl/workbook.xml',
+        content:
+          `${header}<workbook xmlns="${sheetNs}" xmlns:r="${docNs}">` +
+          '<sheets><sheet name="거래 내역" sheetId="1" r:id="rId1"/></sheets>' +
+          '</workbook>',
+      },
+      {
+        name: 'xl/_rels/workbook.xml.rels',
+        content:
+          `${header}<Relationships xmlns="${pkgNs}/relationships">` +
+          `<Relationship Id="rId1" Type="${docNs}/worksheet" Target="worksheets/sheet1.xml"/>` +
+          '</Relationships>',
+      },
+      {
+        name: 'xl/worksheets/sheet1.xml',
+        content: sheetXml,
+      },
+    ]);
+  }
+
+  global.JokjebiFiles = {
+    XLSX_MIME: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    encodeBackup,
+    decodeBackup,
+    validateLedger,
+    buildExcelBytes,
+  };
+})(window);
+
+(function (global) {
+  'use strict';
+
+  const L = global.JokjebiLedger;
+  const F = global.JokjebiFiles;
+  const STORAGE_KEY = 'jokjebi-ledger-v2';
+  const LEGACY_KEY = 'payday-calendar-v1';
+  const DISMISSED_BANNER_KEY = 'jokjebi-dismissed-banners';
+  const ROW_HEIGHT = 44;
+
+  const bridge = global.JokjebiAndroid || null;
+  const isAndroidApp = Boolean(bridge);
+
+  const state = {
+    ledger: L.createEmptyLedger(),
+    page: 'CALENDAR',
+    selected: null,
+    showAllPeriods: false,
+    expanded: null,
+    activeEntryId: null,
+    renderedDay: L.seoulToday(),
+    loadError: null,
+    modalStack: [],
+    toastTimer: null,
+    dismissedBanners: loadDismissedBanners(),
+    closeInfoPopover: null,
+  };
+
+  const els = {
+    brandBtn: document.getElementById('brand-btn'),
+    navTabs: Array.from(document.querySelectorAll('.nav-tab')),
+    pageScroll: document.getElementById('page-scroll'),
+    pageBody: document.getElementById('page-body'),
+    footerSlot: document.getElementById('footer-slot'),
+    modalRoot: document.getElementById('modal-root'),
+    toast: document.getElementById('toast'),
+    backupInput: document.getElementById('backup-file-input'),
+  };
+
+  if (!isAndroidApp) {
+    document.body.classList.add('is-desktop-shell');
+  }
+
+  function loadDismissedBanners() {
+    try {
+      const raw = localStorage.getItem(DISMISSED_BANNER_KEY);
+      if (!raw) return {};
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch (_) {
+      return {};
+    }
+  }
+
+  function dismissBannerForToday(key) {
+    state.dismissedBanners[key] = state.renderedDay;
+    try {
+      localStorage.setItem(DISMISSED_BANNER_KEY, JSON.stringify(state.dismissedBanners));
+    } catch (_) {
+      // ignore storage failure
+    }
+  }
+
+  function isBannerDismissed(key) {
+    return state.dismissedBanners[key] === state.renderedDay;
+  }
+
+  function showToast(msg) {
+    if (!msg) return;
+    if (isAndroidApp && typeof bridge.toast === 'function') {
+      bridge.toast(String(msg));
+      return;
+    }
+    els.toast.textContent = String(msg);
+    els.toast.classList.remove('hidden');
+    clearTimeout(state.toastTimer);
+    state.toastTimer = setTimeout(() => {
+      els.toast.classList.add('hidden');
+    }, 2200);
+  }
+
+  function saveLedgerToStorage(nextLedger) {
+    const encoded = F.encodeBackup(nextLedger);
+    if (isAndroidApp) {
+      const ok = bridge.saveLedger(encoded);
+      if (!ok) throw new Error('변경 사항을 저장하지 못했어요.');
+    } else {
+      try {
+        localStorage.setItem(STORAGE_KEY, encoded);
+      } catch (_) {
+        throw new Error('기기에 기록을 저장하지 못했어요.');
+      }
+    }
+  }
+
+  function safeGetLocalStorage(key) {
+    try {
+      return localStorage.getItem(key);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function needsReminderMigration(raw) {
+    try {
+      const parsed = JSON.parse(String(raw).replace(/^\uFEFF/, ''));
+      const rem = parsed && parsed.state && parsed.state.reminder;
+      return !rem || typeof rem.defaultHourVersion !== 'number' || rem.defaultHourVersion < L.REMINDER_TIME_VERSION;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function loadInitialLedger() {
+    try {
+      if (isAndroidApp) {
+        const raw = bridge.loadLedger();
+        if (raw && raw.length > 0) {
+          const decoded = F.decodeBackup(raw);
+          if (needsReminderMigration(raw)) {
+            saveLedgerToStorage(decoded);
+          }
+          state.ledger = decoded;
+          return;
+        }
+        const legacy = safeGetLocalStorage(LEGACY_KEY);
+        if (legacy) {
+          const migrated = F.decodeBackup({ version: 1, state: JSON.parse(legacy) });
+          saveLedgerToStorage(migrated);
+          state.ledger = migrated;
+          return;
+        }
+        state.ledger = L.createEmptyLedger();
+      } else {
+        const raw = safeGetLocalStorage(STORAGE_KEY);
+        if (raw) {
+          const decoded = F.decodeBackup(raw);
+          if (needsReminderMigration(raw)) {
+            saveLedgerToStorage(decoded);
+          }
+          state.ledger = decoded;
+          return;
+        }
+        const legacy = safeGetLocalStorage(LEGACY_KEY);
+        if (legacy) {
+          const migrated = F.decodeBackup({ version: 1, state: JSON.parse(legacy) });
+          saveLedgerToStorage(migrated);
+          state.ledger = migrated;
+          return;
+        }
+        state.ledger = L.createEmptyLedger();
+      }
+    } catch (_) {
+      state.loadError = '기기에 저장된 기록을 읽지 못했어요. 백업 파일을 불러올 수 있어요.';
+      state.page = 'SETTINGS';
+      state.ledger = L.createEmptyLedger();
+    }
+  }
+
+  function captureScroll() {
+    const list = document.getElementById('date-list');
+    return {
+      pageTop: els.pageScroll.scrollTop,
+      listTop: list ? list.scrollTop : null,
+    };
+  }
+
+  function commit(nextLedger, opts) {
+    const { focus = null, opened = null } = opts || {};
+    if (state.loadError) {
+      throw new Error('백업 파일을 불러온 뒤 기록을 저장할 수 있어요.');
+    }
+    const restore = captureScroll();
+    saveLedgerToStorage(nextLedger);
+    state.ledger = nextLedger;
+    state.activeEntryId = null;
+    if (opened) {
+      state.page = 'CALENDAR';
+      state.selected = opened.id;
+      state.expanded = null;
+    } else {
+      const stillValid = state.selected && nextLedger.periods.some((p) => p.id === state.selected);
+      state.selected = stillValid ? state.selected : (L.latestPeriod(nextLedger)?.id || null);
+      if (focus) state.expanded = focus;
+    }
+    render(opened ? null : restore, focus);
+  }
+
+  function perform(fn) {
+    try {
+      fn();
+    } catch (err) {
+      showToast(err && err.message ? err.message : '변경 사항을 저장하지 못했어요.');
+    }
+  }
+
+  function setPage(nextPage) {
+    if (nextPage === state.page) return;
+    state.page = nextPage;
+    state.expanded = null;
+    state.activeEntryId = null;
+    render();
+  }
+
+  function openPeriod(period) {
+    state.selected = period.id;
+    state.page = 'CALENDAR';
+    state.expanded = null;
+    state.activeEntryId = null;
+    render();
+  }
+
+  function focusDateInCalendar(dateIso) {
+    state.expanded = dateIso;
+    state.activeEntryId = null;
+    render(null, dateIso);
+  }
+
+  // DOM helper
+  function el(tag, attrs, children) {
+    const node = document.createElement(tag);
+    if (attrs) {
+      for (const [k, v] of Object.entries(attrs)) {
+        if (v === undefined || v === null || v === false) continue;
+        if (k === 'className') node.className = v;
+        else if (k === 'text') node.textContent = v;
+        else if (k === 'value') node.value = String(v);
+        else if (k.startsWith('on') && typeof v === 'function') {
+          node.addEventListener(k.slice(2).toLowerCase(), v);
+        } else if (k === 'dataset') {
+          for (const [dk, dv] of Object.entries(v)) node.dataset[dk] = dv;
+        } else if (k === 'disabled') {
+          node.disabled = Boolean(v);
+        } else if (k === 'checked') {
+          node.checked = Boolean(v);
+        } else {
+          node.setAttribute(k, String(v));
+        }
+      }
+    }
+    if (children) {
+      for (const child of Array.isArray(children) ? children : [children]) {
+        if (child === null || child === undefined || child === false) continue;
+        node.appendChild(typeof child === 'string' ? document.createTextNode(child) : child);
+      }
+    }
+    return node;
+  }
+
+  function render(restore, focus) {
+    state.renderedDay = L.seoulToday();
+    state.closeInfoPopover = null;
+    for (const tab of els.navTabs) {
+      tab.classList.toggle('active', tab.dataset.page === state.page);
+    }
+    els.pageBody.innerHTML = '';
+    els.footerSlot.innerHTML = '';
+    els.footerSlot.classList.add('hidden');
+
+    if (state.loadError) {
+      els.pageBody.appendChild(el('div', { className: 'error-banner', text: state.loadError }));
+    }
+
+    if (state.page === 'CALENDAR') renderCalendar(restore, focus);
+    else if (state.page === 'MANAGE') renderManage();
+    else renderSettings();
+
+    if (restore && typeof restore.pageTop === 'number') {
+      els.pageScroll.scrollTop = restore.pageTop;
+    } else if (!restore) {
+      els.pageScroll.scrollTop = 0;
+    }
+  }
+
+  function orDash(val) {
+    return val === 0 ? '—' : L.money(val);
+  }
+
+  function plannedAmount(val) {
+    return val > 0 ? `예정 ${L.money(val)}` : null;
+  }
+
+  function renderReminderBanners(period, totals, today) {
+    const latest = L.latestPeriod(state.ledger);
+    const isActivePeriod =
+      (latest && period.id === latest.id) || (today >= period.start && today <= period.end);
+    if (!isActivePeriod) return;
+    const banners = [];
+
+    // Unconfirmed variable fixed expenses due today or earlier
+    for (const u of totals.unconfirmed) {
+      banners.push({
+        key: `unconfirmed-${u.id}`,
+        amber: true,
+        text: `${L.shortDate(u.date)} ${u.name}의 실제 지출 금액을 입력해 주세요.`,
+        date: u.date,
+        periodId: period.id,
+        dismissible: false,
+      });
+    }
+
+    // Fixed expense notifications (Web: all reminders; Android: overflow period-extension notices)
+    const notifications = L.collectNotifications(state.ledger, today);
+    for (const item of notifications) {
+      if (item.unconfirmed) continue; // already shown above
+      if (isAndroidApp && item.action !== 'EXTEND_PERIOD') continue;
+      if (latest && period.id !== latest.id && item.periodId !== period.id) continue;
+      if (isBannerDismissed(item.key)) continue;
+      banners.push({
+        key: item.key,
+        amber: item.action === 'EXTEND_PERIOD',
+        text: item.text,
+        date: item.focusDate || item.date,
+        periodId: item.periodId,
+        action: item.action || null,
+        dismissible: true,
+      });
+    }
+
+    if (banners.length === 0) return;
+
+    const stack = el('div', { className: 'reminder-stack' });
+    for (const b of banners) {
+      const item = el('div', { className: `notice-banner${b.amber ? ' is-amber' : ''}` }, [
+        el('button', {
+          type: 'button',
+          className: 'notice-banner-btn',
+          text: b.text,
+          onClick: () => {
+            if (b.action === 'EXTEND_PERIOD') {
+              const targetPeriod = state.ledger.periods.find((p) => p.id === b.periodId) || period;
+              if (targetPeriod && !state.loadError) openPeriodDialog(targetPeriod);
+              return;
+            }
+            if (b.periodId && b.periodId !== period.id) {
+              const targetPeriod = state.ledger.periods.find((p) => p.id === b.periodId);
+              if (targetPeriod) {
+                state.selected = targetPeriod.id;
+                state.expanded = b.date;
+                state.activeEntryId = null;
+                render(null, b.date);
+                return;
+              }
+            }
+            focusDateInCalendar(b.date);
+          },
+        }),
+        b.dismissible
+          ? el('button', {
+              type: 'button',
+              className: 'notice-close',
+              'aria-label': '알림 닫기',
+              text: '✕',
+              onClick: () => {
+                dismissBannerForToday(b.key);
+                render(captureScroll());
+              },
+            })
+          : null,
+      ]);
+      stack.appendChild(item);
+    }
+    els.pageBody.appendChild(stack);
+  }
+
+  function renderCalendar(restore, focus) {
+    const period = state.ledger.periods.find((p) => p.id === state.selected) || null;
+    const latest = L.latestPeriod(state.ledger);
+    const today = state.renderedDay;
+
+    if (period) {
+      const totalsPreview = L.totals(state.ledger, period, today);
+      renderReminderBanners(period, totalsPreview, today);
+    }
+
+    const titleText = el('div', { className: 'calendar-title-text' }, [
+      el('h1', { className: 'heading-xl', text: period ? period.title : '관리 월' }),
+      period
+        ? el('div', {
+            className: 'subtitle',
+            text: `${L.monthLabel(period.month)} · ${L.shortDate(period.start)} ~ ${L.shortDate(period.end)}`,
+          })
+        : null,
+    ]);
+
+    const addPeriodBtn = el('button', {
+      type: 'button',
+      className: 'btn btn-primary btn-plus',
+      'aria-label': '새 관리 월',
+      disabled: Boolean(state.loadError),
+      text: '+',
+      onClick: () => openPeriodDialog(null),
+    });
+
+    els.pageBody.appendChild(el('div', { className: 'calendar-title-row' }, [titleText, addPeriodBtn]));
+
+    if (!period) {
+      const empty = el('div', { className: 'panel empty-panel mt-18' }, [
+        el('div', { className: 'muted-text', text: '등록된 관리 월이 없어요.' }),
+        el('button', {
+          type: 'button',
+          className: 'btn btn-primary',
+          disabled: Boolean(state.loadError),
+          text: '첫 관리 월 시작하기',
+          onClick: () => openPeriodDialog(null),
+        }),
+      ]);
+      els.pageBody.appendChild(empty);
+      return;
+    }
+
+    // Return button when viewing a non-latest period
+    if (latest && period.id !== latest.id) {
+      els.pageBody.appendChild(
+        el('div', { className: 'past-return-bar' }, [
+          el('span', { text: `${L.monthLabel(period.month)} 기록을 보고 있어요` }),
+          el('button', {
+            type: 'button',
+            className: 'btn btn-compact btn-primary',
+            text: '최신 월로 돌아가기',
+            onClick: () => openPeriod(latest),
+          }),
+        ])
+      );
+    }
+
+    const totals = L.totals(state.ledger, period, today);
+    renderBudgetCards(totals, today);
+
+    // Merged toolbar: 기간 수정 + ＋ 거래
+    const toolbar = el('div', { className: 'table-toolbar' }, [
+      el('h2', { className: 'heading-sm', text: '날짜별 내역' }),
+      el('div', { className: 'table-toolbar-actions' }, [
+        el('button', {
+          type: 'button',
+          className: 'btn btn-compact',
+          disabled: Boolean(state.loadError),
+          text: '기간 수정',
+          onClick: () => openPeriodDialog(period),
+        }),
+        el('button', {
+          type: 'button',
+          className: 'btn btn-compact',
+          disabled: Boolean(state.loadError),
+          text: '＋ 거래',
+          onClick: () => openEntryDialog(period, null, null),
+        }),
+      ]),
+    ]);
+    els.pageBody.appendChild(toolbar);
+
+    const table = el('div', { className: 'date-table' });
+    table.appendChild(
+      el('div', { className: 'table-grid table-header' }, [
+        el('div', { text: '날짜' }),
+        el('div', { text: '지출' }),
+        el('div', { text: '수입' }),
+        el('div', { text: '잔액' }),
+      ])
+    );
+
+    const days = L.days(period, today);
+    const totalRows = days.length + 1; // +1 for carry row scrolling inside list
+    const visibleCount = Math.min(L.VISIBLE_DAYS, totalRows);
+    const list = el('div', {
+      id: 'date-list',
+      className: 'date-list',
+    });
+    list.style.maxHeight = `${ROW_HEIGHT * visibleCount}px`;
+    if (totalRows >= L.VISIBLE_DAYS) {
+      list.style.height = `${ROW_HEIGHT * visibleCount}px`;
+    }
+
+    attachSplitScrollBehavior(list);
+
+    // Item 1: 전월 이월 inside scrollable date list like a date row
+    const carryItem = el('div', { className: 'date-item carry-item' }, [
+      el(
+        'button',
+        {
+          type: 'button',
+          className: 'table-grid carry-row',
+          'aria-label': `전월 이월, ${L.money(period.carry)}, 수정`,
+          onClick: () => {
+            if (!state.loadError) openCarryDialog(period);
+          },
+        },
+        [
+          el('div', null, [
+            el('div', { className: 'cell-main cell-bold', text: '전월 이월' }),
+            el('div', { className: 'cell-note', text: '수정' }),
+          ]),
+          el('div', { className: 'cell-main cell-bold table-cell-right amt-muted', text: '—' }),
+          el('div', { className: 'cell-main cell-bold table-cell-right amt-muted', text: '—' }),
+          el('div', { className: 'cell-main cell-bold table-cell-right amt-balance', text: L.money(period.carry) }),
+        ]
+      ),
+    ]);
+    list.appendChild(carryItem);
+
+    days.forEach((day, idx) => {
+      const isOpened = day.date === state.expanded;
+      const isToday = day.date === today;
+      const item = el('div', { className: 'date-item', dataset: { date: day.date, index: String(idx) } });
+
+      const hasPending = day.pendingExpense > 0 || day.pendingIncome > 0;
+      const isPlannedOnly = day.pendingPlannedExpense > 0 && day.pendingFixedExpense === 0;
+      const dayLabel = `${L.shortDate(day.date)}${isToday ? ' · 오늘' : ''}`;
+
+      let dateNote = null;
+      if (day.hasUnconfirmed) {
+        dateNote = el('div', { className: 'cell-note is-amber', text: '금액 확인' });
+      } else if (hasPending) {
+        dateNote = el('div', {
+          className: `cell-note${isPlannedOnly ? ' is-purple' : ''}`,
+          text: isPlannedOnly ? '예정지출' : '예정',
+        });
+      }
+
+      const pendingExpText = plannedAmount(day.pendingExpense);
+      const pendingExpNote = pendingExpText
+        ? el('div', {
+            className: `cell-note${day.pendingPlannedExpense > 0 ? ' is-purple' : ''}`,
+            text: pendingExpText,
+          })
+        : null;
+
+      const rowBtn = el(
+        'button',
+        {
+          type: 'button',
+          className: `table-grid date-row${isToday ? ' is-today' : ''}${isOpened ? ' is-opened' : ''}`,
+          'aria-expanded': isOpened ? 'true' : 'false',
+        },
+        [
+          el('div', null, [
+            el('div', { className: `cell-main${isToday ? ' cell-bold' : ''}`, text: dayLabel }),
+            dateNote,
+          ]),
+          el('div', { className: 'table-cell-right' }, [
+            el('div', {
+              className: `cell-main${isToday ? ' cell-bold' : ''} ${day.expense === 0 ? 'amt-muted' : 'amt-expense'}`,
+              text: orDash(day.expense),
+            }),
+            pendingExpNote,
+          ]),
+          el('div', { className: 'table-cell-right' }, [
+            el('div', {
+              className: `cell-main${isToday ? ' cell-bold' : ''} ${day.income === 0 ? 'amt-muted' : 'amt-income'}`,
+              text: orDash(day.income),
+            }),
+            plannedAmount(day.pendingIncome)
+              ? el('div', { className: 'cell-note', text: plannedAmount(day.pendingIncome) })
+              : null,
+          ]),
+          el('div', { className: 'table-cell-right' }, [
+            el('div', { className: 'cell-main amt-balance', text: L.money(day.balance) }),
+          ]),
+        ]
+      );
+
+      rowBtn.addEventListener('click', () => {
+        const saved = captureScroll();
+        const opening = !isOpened;
+        state.expanded = opening ? day.date : null;
+        state.activeEntryId = null;
+        render(saved);
+        if (opening) {
+          requestAnimationFrame(() => {
+            const newList = document.getElementById('date-list');
+            const target = newList && newList.querySelector(`.date-item[data-date="${day.date}"]`);
+            if (newList && target) {
+              const targetBottom = target.offsetTop + target.offsetHeight;
+              if (targetBottom > newList.scrollTop + newList.clientHeight) {
+                newList.scrollTop = Math.max(0, targetBottom - newList.clientHeight);
+              }
+            }
+          });
+        }
+      });
+
+      item.appendChild(rowBtn);
+      if (isOpened) {
+        item.appendChild(renderDayDetail(period, day));
+      }
+      list.appendChild(item);
+    });
+
+    table.appendChild(list);
+    els.pageBody.appendChild(table);
+
+    // Position scroll inside date list (+1 offset for carry row when not at top)
+    requestAnimationFrame(() => {
+      if (restore && typeof restore.listTop === 'number' && !focus) {
+        list.scrollTop = restore.listTop;
+      } else {
+        const defaultDayIdx = L.initialDayIndex(period.start, period.end, today);
+        let targetRowIdx = defaultDayIdx === 0 ? 0 : defaultDayIdx + 1;
+        if (focus) {
+          const focusDayIdx = L.daysBetween(period.start, focus);
+          if (focusDayIdx >= 0 && focusDayIdx < days.length) {
+            const focusRowIdx = focusDayIdx + 1;
+            const curTopIdx = restore && typeof restore.listTop === 'number'
+              ? Math.floor(restore.listTop / ROW_HEIGHT)
+              : targetRowIdx;
+            if (focusRowIdx < curTopIdx || focusRowIdx >= curTopIdx + L.VISIBLE_DAYS - 3) {
+              targetRowIdx = Math.max(0, focusRowIdx - 2);
+            } else if (restore && typeof restore.listTop === 'number') {
+              list.scrollTop = restore.listTop;
+              return;
+            }
+          }
+        }
+        list.scrollTop = targetRowIdx * ROW_HEIGHT;
+      }
+    });
+
+    renderFooter(period, totals);
+  }
+
+  function attachSplitScrollBehavior(list) {
+    let rightSideTouch = false;
+    let lastY = 0;
+
+    list.addEventListener(
+      'touchstart',
+      (e) => {
+        if (e.touches.length !== 1) return;
+        const rect = list.getBoundingClientRect();
+        const x = e.touches[0].clientX - rect.left;
+        rightSideTouch = x >= rect.width / 2;
+        lastY = e.touches[0].clientY;
+      },
+      { passive: true }
+    );
+
+    list.addEventListener(
+      'touchmove',
+      (e) => {
+        if (!rightSideTouch || e.touches.length !== 1) return;
+        const currentY = e.touches[0].clientY;
+        const delta = lastY - currentY;
+        lastY = currentY;
+        if (Math.abs(delta) > 0) {
+          els.pageScroll.scrollTop += delta;
+          if (e.cancelable) e.preventDefault();
+        }
+      },
+      { passive: false }
+    );
+  }
+
+  function renderBudgetCards(totals, today) {
+    let activeTip = null;
+    const popoverText = el('div', { className: 'info-popover-text' });
+    const popoverClose = el('button', {
+      type: 'button',
+      className: 'info-popover-close',
+      'aria-label': '설명 닫기',
+      text: '✕',
+      onClick: (e) => {
+        e.stopPropagation();
+        hideTip();
+      },
+    });
+    const popover = el('div', { className: 'info-popover hidden', role: 'tooltip' }, [
+      popoverText,
+      popoverClose,
+    ]);
+
+    const tips = {
+      fixed: '이번 관리 월에 아직 결제일이 지나지 않은 고정 지출의 합계예요. [관리 → 고정비 관리]에서 추가·수정할 수 있어요.',
+      spend: `자유 소비 가능 금액(현재 잔액 − 남은 고정비 − 예정 지출)을 1회 소비 예산(${L.money(state.ledger.spendBudget)})으로 나눈 횟수예요. 기준 금액은 [관리 → 소비 1회 예산 관리]에서 바꿀 수 있어요.`,
+    };
+
+    const fixedInfoBtn = el('button', {
+      type: 'button',
+      className: 'info-icon-btn',
+      'aria-label': '남은 고정비 설명',
+      'aria-expanded': 'false',
+      text: 'i',
+    });
+
+    const spendInfoBtn = el('button', {
+      type: 'button',
+      className: 'info-icon-btn',
+      'aria-label': '소비 가능 횟수 설명',
+      'aria-expanded': 'false',
+      text: 'i',
+    });
+
+    function hideTip() {
+      activeTip = null;
+      popover.classList.add('hidden');
+      popover.classList.remove('align-left', 'align-right');
+      fixedInfoBtn.classList.remove('active');
+      spendInfoBtn.classList.remove('active');
+      fixedInfoBtn.setAttribute('aria-expanded', 'false');
+      spendInfoBtn.setAttribute('aria-expanded', 'false');
+    }
+
+    function toggleTip(which, e) {
+      e.stopPropagation();
+      if (activeTip === which) {
+        hideTip();
+        return;
+      }
+      activeTip = which;
+      popoverText.textContent = tips[which];
+      popover.classList.remove('hidden', 'align-left', 'align-right');
+      popover.classList.add(which === 'fixed' ? 'align-left' : 'align-right');
+      fixedInfoBtn.classList.toggle('active', which === 'fixed');
+      spendInfoBtn.classList.toggle('active', which === 'spend');
+      fixedInfoBtn.setAttribute('aria-expanded', which === 'fixed' ? 'true' : 'false');
+      spendInfoBtn.setAttribute('aria-expanded', which === 'spend' ? 'true' : 'false');
+    }
+
+    fixedInfoBtn.addEventListener('click', (e) => toggleTip('fixed', e));
+    spendInfoBtn.addEventListener('click', (e) => toggleTip('spend', e));
+    popover.addEventListener('click', (e) => e.stopPropagation());
+    state.closeInfoPopover = hideTip;
+
+    const fixedCard = el('div', { className: 'panel panel-pink budget-card' }, [
+      el('div', { className: 'budget-card-label-row' }, [
+        el('div', { className: 'budget-card-label', text: '남은 고정비' }),
+        fixedInfoBtn,
+      ]),
+      el('div', { className: 'budget-card-value', text: L.money(totals.fixedExpense) }),
+      el('div', { className: 'budget-card-sub', text: `${totals.pending.length}건` }),
+    ]);
+
+    if (totals.pending.length > 0) {
+      const next = totals.pending[0];
+      const dDays = L.daysBetween(today, next.date);
+      const desc = [`D-${dDays}`, next.name, next.account].filter(Boolean).join(' · ');
+      fixedCard.appendChild(el('div', { className: 'budget-card-note', text: desc }));
+    }
+
+    const spendCard = el('div', { className: 'panel panel-lavender budget-card' }, [
+      el('div', { className: 'budget-card-label-row' }, [
+        el('div', { className: 'budget-card-label', text: '소비 가능 횟수' }),
+        spendInfoBtn,
+      ]),
+      el('div', { className: 'budget-card-value', text: `${totals.spends}회` }),
+      el('div', { className: 'budget-card-sub', text: `1회 ${L.money(state.ledger.spendBudget)}` }),
+      el('div', { className: 'budget-card-note', text: `자투리 ${L.money(totals.remainder)}` }),
+    ]);
+
+    const cardsWrap = el('div', { className: 'budget-cards-wrap' }, [
+      el('div', { className: 'budget-grid' }, [fixedCard, spendCard]),
+      popover,
+    ]);
+    els.pageBody.appendChild(cardsWrap);
+
+    if (totals.plannedExpense > 0) {
+      els.pageBody.appendChild(
+        el('div', { className: 'free-bar is-purple' }, [
+          el('div', { className: 'free-bar-label', text: `예정 지출 (약속) · ${totals.planned.length}건` }),
+          el('div', { className: 'free-bar-value', text: L.money(totals.plannedExpense) }),
+        ])
+      );
+    }
+
+    els.pageBody.appendChild(
+      el('div', { className: 'free-bar' }, [
+        el('div', { className: 'free-bar-label', text: '자유 소비 가능 금액' }),
+        el('div', {
+          className: `free-bar-value${totals.available < 0 ? ' negative' : ''}`,
+          text: L.money(totals.available),
+        }),
+      ])
+    );
+  }
+
+  function renderDayDetail(period, day) {
+    const today = state.renderedDay;
+    const isFuture = day.date > today;
+    const detail = el('div', { className: 'day-detail' });
+
+    if (day.entries.length === 0) {
+      detail.appendChild(el('div', { className: 'day-empty', text: '등록된 거래가 없어요.' }));
+    }
+
+    for (const entry of day.entries) {
+      const kindLabel = L.Kind.label(entry.kind);
+      const isFixed = entry.ruleId != null;
+      const isFutureExpense = isFuture && entry.kind === L.Kind.EXPENSE;
+      const isPlannedFuture = isFutureExpense && !isFixed;
+      const isUnconfirmedDue = !isFuture && Boolean(entry.unconfirmed);
+      const showMemoAsTitle = !isFixed && entry.name === kindLabel && Boolean(entry.memo);
+      const displayTitle = showMemoAsTitle ? entry.memo : entry.name;
+      const isActive = state.activeEntryId === entry.id;
+
+      const subNodes = [];
+      if (isFutureExpense) {
+        subNodes.push(
+          el('span', {
+            className: `badge ${isPlannedFuture ? 'badge-purple' : 'badge-rose'}`,
+            text: '예정지출',
+          })
+        );
+        if (isFixed) subNodes.push(document.createTextNode('고정비'));
+      } else if (isUnconfirmedDue) {
+        subNodes.push(el('span', { className: 'badge badge-amber', text: '금액 미확정' }));
+      } else {
+        const typeText = entry.kind === L.Kind.EXPENSE && isFixed ? '소비' : kindLabel;
+        subNodes.push(document.createTextNode(typeText));
+      }
+
+      if (L.isHolidayShiftedEntry(state.ledger, period, entry)) {
+        subNodes.push(
+          el('span', {
+            className: 'badge badge-slate',
+            text: `${L.shortDate(entry.due)} 예정 · 영업일 이연`,
+          })
+        );
+      }
+
+      if (entry.account) {
+        subNodes.push(document.createTextNode(` · ${entry.account}`));
+      }
+      if (!showMemoAsTitle && entry.memo) {
+        subNodes.push(document.createTextNode(` · ${entry.memo}`));
+      }
+
+      const amountClass =
+        entry.kind === L.Kind.INCOME
+          ? 'amt-income'
+          : isPlannedFuture
+            ? 'amt-purple'
+            : 'amt-expense';
+
+      const cardClasses = [
+        'entry-card',
+        isPlannedFuture ? 'is-planned' : '',
+        isUnconfirmedDue ? 'is-unconfirmed' : '',
+      ]
+        .filter(Boolean)
+        .join(' ');
+
+      const cardChildren = [
+        el('div', { className: 'entry-main-row' }, [
+          el('div', { className: 'entry-info' }, [
+            el('div', { className: 'entry-title-row' }, [
+              el('div', { className: 'entry-title', text: displayTitle }),
+            ]),
+            el('div', { className: 'entry-sub' }, subNodes),
+          ]),
+          el('div', { className: `entry-amount ${amountClass}`, text: L.money(entry.amount) }),
+          isUnconfirmedDue
+            ? el('button', {
+                type: 'button',
+                className: 'btn btn-compact btn-amber',
+                disabled: Boolean(state.loadError),
+                text: '실제 금액',
+                onClick: (e) => {
+                  e.stopPropagation();
+                  openEntryDialog(period, day.date, entry, true);
+                },
+              })
+            : null,
+        ]),
+      ];
+
+      if (isActive) {
+        cardChildren.push(
+          el('div', { className: 'entry-actions-row' }, [
+            el('button', {
+              type: 'button',
+              className: 'btn btn-compact',
+              disabled: Boolean(state.loadError),
+              text: '수정',
+              onClick: (e) => {
+                e.stopPropagation();
+                openEntryDialog(period, day.date, entry, false);
+              },
+            }),
+            el('button', {
+              type: 'button',
+              className: 'btn btn-compact btn-danger',
+              disabled: Boolean(state.loadError),
+              text: '삭제',
+              onClick: (e) => {
+                e.stopPropagation();
+                confirmEntryRemoval(period, entry, displayTitle);
+              },
+            }),
+          ])
+        );
+      }
+
+      const card = el('div', { className: cardClasses }, cardChildren);
+
+      const swipeWrap = el('div', { className: 'swipe-entry' }, [
+        el('div', { className: 'swipe-delete-bg' }, [
+          el('button', {
+            type: 'button',
+            className: 'swipe-delete-btn',
+            text: '삭제',
+            onClick: (e) => {
+              e.stopPropagation();
+              card.style.transform = 'translateX(0px)';
+              confirmEntryRemoval(period, entry, displayTitle);
+            },
+          }),
+        ]),
+        card,
+      ]);
+
+      attachEntrySwipeAndClick(card, period, entry, displayTitle);
+      detail.appendChild(swipeWrap);
+    }
+
+    detail.appendChild(
+      el('div', { className: 'day-detail-actions' }, [
+        el('button', {
+          type: 'button',
+          className: 'btn btn-compact',
+          disabled: Boolean(state.loadError),
+          text: '＋ 이 날짜에 거래 추가',
+          onClick: () => openEntryDialog(period, day.date, null, false),
+        }),
+      ])
+    );
+
+    return detail;
+  }
+
+  function attachEntrySwipeAndClick(card, period, entry, displayTitle) {
+    let startX = 0;
+    let startY = 0;
+    let currentX = 0;
+    let isSwiping = false;
+    let moved = false;
+    let openOffset = 0;
+
+    card.addEventListener('pointerdown', (e) => {
+      if (e.target.closest('button')) return;
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      startX = e.clientX;
+      startY = e.clientY;
+      currentX = openOffset;
+      isSwiping = false;
+      moved = false;
+      card.setPointerCapture(e.pointerId);
+    });
+
+    card.addEventListener('pointermove', (e) => {
+      if (!card.hasPointerCapture(e.pointerId)) return;
+      const dx = e.clientX - startX;
+      const dy = e.clientY - startY;
+      if (!isSwiping) {
+        if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy)) {
+          isSwiping = true;
+          moved = true;
+          card.classList.add('dragging');
+        } else if (Math.abs(dy) > 12) {
+          card.releasePointerCapture(e.pointerId);
+          return;
+        }
+      }
+      if (isSwiping) {
+        const next = Math.min(0, Math.max(-145, openOffset + dx));
+        currentX = next;
+        card.style.transform = `translateX(${next}px)`;
+      }
+    });
+
+    function finishPointer(e) {
+      if (card.hasPointerCapture(e.pointerId)) {
+        card.releasePointerCapture(e.pointerId);
+      }
+      card.classList.remove('dragging');
+      if (isSwiping) {
+        if (currentX <= -118) {
+          openOffset = 0;
+          card.style.transform = 'translateX(0px)';
+          confirmEntryRemoval(period, entry, displayTitle);
+        } else if (currentX <= -40) {
+          openOffset = -78;
+          card.style.transform = 'translateX(-78px)';
+        } else {
+          openOffset = 0;
+          card.style.transform = 'translateX(0px)';
+        }
+        isSwiping = false;
+      }
+    }
+
+    card.addEventListener('pointerup', finishPointer);
+    card.addEventListener('pointercancel', finishPointer);
+
+    card.addEventListener('click', (e) => {
+      if (e.target.closest('button')) return;
+      if (moved) {
+        moved = false;
+        return;
+      }
+      if (openOffset < 0) {
+        openOffset = 0;
+        card.style.transform = 'translateX(0px)';
+        return;
+      }
+      const saved = captureScroll();
+      state.activeEntryId = state.activeEntryId === entry.id ? null : entry.id;
+      render(saved);
+    });
+  }
+
+  function confirmEntryRemoval(period, entry, displayTitle) {
+    if (state.loadError) return;
+    const isFixed = entry.ruleId != null;
+    const title = isFixed ? '고정 거래 삭제' : '거래 삭제';
+    const message = isFixed
+      ? `이번 달의 '${displayTitle} (${L.money(entry.amount)})' 거래만 삭제할까요?\n\n고정비 일정 자체는 유지되며 다음 달에는 정상 반영돼요.`
+      : `'${displayTitle} (${L.money(entry.amount)})' 거래를 삭제할까요?`;
+    openConfirmDialog(
+      title,
+      message,
+      '삭제',
+      () =>
+        perform(() => {
+          commit(L.deleteEntry(state.ledger, period.id, entry.id), { focus: entry.date });
+        }),
+      true
+    );
+  }
+
+  function renderFooter(period, totals) {
+    els.footerSlot.classList.remove('hidden');
+    const bar = el('div', { className: 'footer-bar' }, [
+      el('div', { className: 'footer-month', text: `${L.monthNumber(period.month)}월 합계` }),
+      footerCell('지출', totals.expense),
+      footerCell('수입', totals.income),
+      footerCell('잔액', totals.balance),
+    ]);
+    els.footerSlot.appendChild(bar);
+  }
+
+  function footerCell(label, amount) {
+    return el('div', { className: 'footer-cell' }, [
+      el('div', { className: 'footer-label', text: label }),
+      el('div', { className: 'footer-value', text: L.money(amount) }),
+    ]);
+  }
+
+  function renderManage() {
+    els.pageBody.appendChild(el('h1', { className: 'heading-lg', text: '관리' }));
+
+    const budgetPanel = el('section', { className: 'panel mt-15' }, [
+      el('h2', { className: 'heading-md', text: '소비 1회 예산 관리' }),
+      el('div', { className: 'budget-display-row' }, [
+        el('div', { className: 'budget-display-value', text: L.money(state.ledger.spendBudget) }),
+        el('button', {
+          type: 'button',
+          className: 'btn btn-compact',
+          disabled: Boolean(state.loadError),
+          text: '수정',
+          onClick: openBudgetDialog,
+        }),
+      ]),
+    ]);
+    els.pageBody.appendChild(budgetPanel);
+
+    const rulesPanel = el('section', { className: 'panel mt-12' }, [
+      el('div', { className: 'row-between' }, [
+        el('h2', { className: 'heading-md', text: '고정비 관리' }),
+        el('button', {
+          type: 'button',
+          className: 'btn btn-primary btn-compact',
+          disabled: Boolean(state.loadError),
+          text: '＋ 일정',
+          onClick: () => openRuleDialog(null),
+        }),
+      ]),
+    ]);
+
+    if (state.ledger.rules.length === 0) {
+      rulesPanel.appendChild(el('div', { className: 'muted-text mt-8', text: '등록된 일정이 없어요.' }));
+    } else {
+      for (const rule of state.ledger.rules) {
+        rulesPanel.appendChild(el('div', { className: 'rule-divider' }));
+        const schedule =
+          rule.id === state.ledger.allowanceId ? '관리 월 시작일 자동 반영' : `매월 ${rule.day}일`;
+        const meta = [L.Kind.label(rule.kind), schedule, rule.account].filter(Boolean).join(' · ');
+        const isExpense = rule.kind === L.Kind.EXPENSE;
+        rulesPanel.appendChild(
+          el('div', { className: 'rule-row' }, [
+            el('div', { className: 'rule-info' }, [
+              el('div', { className: 'rule-name' }, [
+                document.createTextNode(rule.name),
+                rule.variable ? el('span', { className: 'badge badge-amber', text: '미확정' }) : null,
+                isExpense && rule.shiftHoliday
+                  ? el('span', { className: 'badge badge-slate', text: '휴일→영업일' })
+                  : null,
+                isExpense && rule.notify === false
+                  ? el('span', { className: 'badge badge-muted', text: '알림 꺼짐' })
+                  : null,
+              ]),
+              el('div', { className: 'rule-meta', text: meta }),
+              el('div', {
+                className: 'rule-amount',
+                text: `${rule.variable ? '예상 ' : ''}${L.money(rule.amount)}`,
+              }),
+            ]),
+            el('button', {
+              type: 'button',
+              className: 'btn btn-compact',
+              disabled: Boolean(state.loadError),
+              text: '수정',
+              onClick: () => openRuleDialog(rule),
+            }),
+          ])
+        );
+      }
+    }
+    els.pageBody.appendChild(rulesPanel);
+  }
+
+  function renderSettings() {
+    els.pageBody.appendChild(el('h1', { className: 'heading-lg', text: '설정' }));
+
+    // Item 3 (Plan A) & Item 4: Period card list with direct 달력 / 엑셀 buttons
+    const today = state.renderedDay;
+    const allPeriods = state.ledger.periods.slice().reverse();
+    const latest = L.latestPeriod(state.ledger);
+
+    const archivePanel = el('section', { className: 'panel mt-15' }, [
+      el('h2', { className: 'heading-md', text: '관리 월 조회' }),
+    ]);
+
+    if (allPeriods.length === 0) {
+      archivePanel.appendChild(el('div', { className: 'muted-text mt-8', text: '저장된 관리 월이 없어요.' }));
+    } else {
+      const visible = state.showAllPeriods ? allPeriods : allPeriods.slice(0, 4);
+      const cardList = el('div', { className: 'period-card-list' });
+      for (const p of visible) {
+        const isLatest = Boolean(latest && p.id === latest.id);
+        const isOngoing = isLatest && p.end >= today;
+        cardList.appendChild(
+          el('div', { className: `period-card${isLatest ? ' is-latest' : ''}` }, [
+            el('div', { className: 'period-card-info' }, [
+              el('div', { className: 'period-card-title-row' }, [
+                el('span', { className: 'period-card-month', text: L.monthLabel(p.month) }),
+                isOngoing
+                  ? el('span', { className: 'badge badge-rose', text: '진행 중' })
+                  : isLatest
+                    ? el('span', { className: 'badge badge-slate', text: '최신' })
+                    : null,
+              ]),
+              el('div', {
+                className: 'period-card-sub',
+                text: `${p.title} · ${L.shortDate(p.start)} ~ ${L.shortDate(p.end)}`,
+              }),
+            ]),
+            el('div', { className: 'period-card-actions' }, [
+              el('button', {
+                type: 'button',
+                className: 'btn btn-compact',
+                text: '달력',
+                onClick: () => openPeriod(p),
+              }),
+              el('button', {
+                type: 'button',
+                className: 'btn btn-compact',
+                text: '엑셀',
+                onClick: () => requestExcelExport(p),
+              }),
+            ]),
+          ])
+        );
+      }
+      archivePanel.appendChild(cardList);
+
+      if (allPeriods.length > 4) {
+        archivePanel.appendChild(
+          el('button', {
+            type: 'button',
+            className: 'btn btn-full btn-compact mt-8',
+            text: state.showAllPeriods ? '접기' : `전체 보기 (${allPeriods.length}개)`,
+            onClick: () => {
+              state.showAllPeriods = !state.showAllPeriods;
+              render(captureScroll());
+            },
+          })
+        );
+      }
+    }
+    els.pageBody.appendChild(archivePanel);
+
+    // Item 5: Fixed expense notification settings (Default 09:00)
+    const rem = state.ledger.reminder || L.defaultReminder();
+    const timeVal = `${String(rem.hour).padStart(2, '0')}:${String(rem.minute).padStart(2, '0')}`;
+    const enabledCheck = el('input', { type: 'checkbox', checked: rem.enabled });
+    const dayBeforeCheck = el('input', { type: 'checkbox', checked: rem.dayBefore });
+    const sameDayCheck = el('input', { type: 'checkbox', checked: rem.sameDay });
+    const timeInput = el('input', { type: 'time', value: timeVal });
+
+    function saveReminderState() {
+      const parts = (timeInput.value || '09:00').split(':');
+      const hour = Math.max(0, Math.min(23, Number(parts[0]) || 0));
+      const minute = Math.max(0, Math.min(59, Number(parts[1]) || 0));
+      const nextRem = {
+        enabled: enabledCheck.checked,
+        hour,
+        minute,
+        dayBefore: dayBeforeCheck.checked,
+        sameDay: sameDayCheck.checked,
+      };
+      if (isAndroidApp && nextRem.enabled && typeof bridge.requestNotificationPermission === 'function') {
+        bridge.requestNotificationPermission();
+      }
+      perform(() => {
+        commit(L.updateReminder(state.ledger, nextRem));
+      });
+    }
+
+    enabledCheck.addEventListener('change', saveReminderState);
+    dayBeforeCheck.addEventListener('change', saveReminderState);
+    sameDayCheck.addEventListener('change', saveReminderState);
+    timeInput.addEventListener('change', saveReminderState);
+
+    const reminderPanel = el('section', { className: 'panel mt-12' }, [
+      el('h2', { className: 'heading-md', text: '고정비 알림' }),
+      el('div', { className: 'settings-stack' }, [
+        el('label', { className: 'checkbox-row' }, [
+          enabledCheck,
+          el('span', { text: '고정비 알림 사용' }),
+        ]),
+        el('div', { className: 'setting-row' }, [
+          el('span', { text: '알림 시간 (기본 09:00)' }),
+          timeInput,
+        ]),
+        el('label', { className: 'checkbox-row' }, [
+          dayBeforeCheck,
+          el('span', { text: '1일 전 알림 받기' }),
+        ]),
+        el('label', { className: 'checkbox-row' }, [
+          sameDayCheck,
+          el('span', { text: '당일 알림 받기' }),
+        ]),
+      ]),
+      el('div', {
+        className: 'helper-note',
+        text: isAndroidApp
+          ? '설정한 시간에 1일 전·당일 푸시 알림으로 안내해 드려요. 휴일 이연 고정비는 전날(1일 전 ON 시)·예정일(이연 안내)·영업일 당일에 알려드리고, 항목별 알림은 [관리 → 고정비 관리]에서 끌 수 있어요.'
+          : '웹에서는 앱을 열 때 상단 배너로 표시되고, 모바일 앱에서는 설정한 시간에 푸시 알림이 울려요. 항목별 알림 ON/OFF는 [관리 → 고정비 관리]에서 바꿀 수 있어요.',
+      }),
+    ]);
+    els.pageBody.appendChild(reminderPanel);
+
+    const backupPanel = el('section', { className: 'panel mt-12' }, [
+      el('h2', { className: 'heading-md', text: '데이터 백업' }),
+      el('div', { className: 'settings-stack' }, [
+        el('button', {
+          type: 'button',
+          className: 'btn btn-full',
+          disabled: Boolean(state.loadError),
+          text: 'JSON 내보내기',
+          onClick: exportJsonFile,
+        }),
+        el('button', {
+          type: 'button',
+          className: 'btn btn-full',
+          text: '백업 파일 불러오기',
+          onClick: triggerBackupImport,
+        }),
+      ]),
+    ]);
+    els.pageBody.appendChild(backupPanel);
+  }
+
+  // Export & Import
+  function downloadBlob(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast('파일을 저장했어요.');
+  }
+
+  function exportJsonFile() {
+    try {
+      const filename = `jokjebi-${L.seoulToday()}.json`;
+      const text = F.encodeBackup(state.ledger);
+      if (isAndroidApp) {
+        bridge.exportJson(filename, text);
+      } else {
+        downloadBlob(new Blob([text], { type: 'application/json;charset=utf-8' }), filename);
+      }
+    } catch (_) {
+      showToast('파일을 만들지 못했어요.');
+    }
+  }
+
+  function requestExcelExport(period) {
+    const today = L.seoulToday();
+    const futureCount = period.entries.filter((e) => e.date > today).length;
+    if (futureCount === 0) {
+      exportExcelFile(period, true, today);
+      return;
+    }
+
+    const includeFutureCheck = el('input', { type: 'checkbox', checked: true });
+    openModal({
+      title: '엑셀 내보내기',
+      bodyNodes: [
+        el('div', { className: 'modal-note', text: `${L.monthLabel(period.month)} · ${period.title}` }),
+        el('div', {
+          className: 'modal-message',
+          text: `아직 지나지 않은 미래 예정 거래가 ${futureCount}건 있어요.`,
+        }),
+        el('label', { className: 'checkbox-row' }, [
+          includeFutureCheck,
+          el('span', { text: "미래 예정 거래 포함 (구분에 '(예정)' 표시)" }),
+        ]),
+        el('div', {
+          className: 'field-hint',
+          text: `체크를 해제하면 오늘(${L.shortDate(today)})까지 발생한 거래만 내보내요.`,
+        }),
+      ],
+      positive: '내보내기',
+      onPositive: () => {
+        exportExcelFile(period, includeFutureCheck.checked, today);
+      },
+    });
+  }
+
+  function exportExcelFile(period, includeFuture, today) {
+    try {
+      const filename = `jokjebi-${period.month}.xlsx`;
+      const useFuture = includeFuture !== undefined ? Boolean(includeFuture) : true;
+      const refToday = today || L.seoulToday();
+      if (isAndroidApp) {
+        bridge.exportExcel(filename, period.id, useFuture, refToday);
+      } else {
+        const bytes = F.buildExcelBytes(period, { includeFuture: useFuture, today: refToday });
+        downloadBlob(new Blob([bytes], { type: F.XLSX_MIME }), filename);
+      }
+    } catch (_) {
+      showToast('파일을 만들지 못했어요.');
+    }
+  }
+
+  function triggerBackupImport() {
+    if (isAndroidApp) {
+      bridge.openBackup();
+      return;
+    }
+    els.backupInput.value = '';
+    els.backupInput.click();
+  }
+
+  function handleBackupText(rawText) {
+    let parsed;
+    try {
+      parsed = F.decodeBackup(rawText);
+    } catch (_) {
+      showToast('가계부 JSON 백업을 읽지 못했어요.');
+      return;
+    }
+    openConfirmDialog(
+      '백업 파일 불러오기',
+      '현재 저장된 기록을 선택한 백업 파일의 내용으로 바꿀까요?',
+      '불러오기',
+      () =>
+        perform(() => {
+          saveLedgerToStorage(parsed);
+          state.ledger = parsed;
+          state.loadError = null;
+          state.selected = L.latestPeriod(parsed)?.id || null;
+          state.showAllPeriods = false;
+          state.expanded = null;
+          state.activeEntryId = null;
+          state.page = 'CALENDAR';
+          render();
+          showToast('백업을 불러왔어요.');
+        })
+    );
+  }
+
+  els.backupInput.addEventListener('change', (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    if (file.size > 32 * 1024 * 1024) {
+      showToast('가계부 JSON 백업을 읽지 못했어요.');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => handleBackupText(String(reader.result || ''));
+    reader.onerror = () => showToast('가계부 JSON 백업을 읽지 못했어요.');
+    reader.readAsText(file, 'utf-8');
+  });
+
+  // Modal Engine
+  function clearChildren(node) {
+    while (node.firstChild) node.removeChild(node.firstChild);
+  }
+
+  function closeAllModals() {
+    state.modalStack = [];
+    clearChildren(els.modalRoot);
+    els.modalRoot.classList.add('hidden');
+    els.modalRoot.setAttribute('aria-hidden', 'true');
+  }
+
+  function pushModal(modalEl) {
+    state.modalStack.push(modalEl);
+    clearChildren(els.modalRoot);
+    els.modalRoot.appendChild(modalEl);
+    els.modalRoot.classList.remove('hidden');
+    els.modalRoot.setAttribute('aria-hidden', 'false');
+  }
+
+  function popModal() {
+    state.modalStack.pop();
+    clearChildren(els.modalRoot);
+    if (state.modalStack.length === 0) {
+      els.modalRoot.classList.add('hidden');
+      els.modalRoot.setAttribute('aria-hidden', 'true');
+    } else {
+      els.modalRoot.appendChild(state.modalStack[state.modalStack.length - 1]);
+    }
+  }
+
+  let backdropDown = false;
+  els.modalRoot.addEventListener('pointerdown', (e) => {
+    backdropDown = e.target === els.modalRoot;
+  });
+  els.modalRoot.addEventListener('click', (e) => {
+    if (backdropDown && e.target === els.modalRoot) popModal();
+    backdropDown = false;
+  });
+
+  function openModal({
+    title,
+    bodyNodes,
+    positive = '저장',
+    positiveDanger = false,
+    negative = '취소',
+    neutral = null,
+    keepOpenOnPositive = false,
+    onPositive,
+  }) {
+    const card = el('div', { className: 'modal-card', role: 'dialog', 'aria-modal': 'true' });
+    card.appendChild(
+      el('div', { className: 'modal-header' }, [
+        el('h2', { className: 'modal-title', text: title }),
+        el('button', {
+          type: 'button',
+          className: 'modal-close-btn',
+          'aria-label': '닫기',
+          text: '✕',
+          onClick: popModal,
+        }),
+      ])
+    );
+    const body = el('div', { className: 'modal-body' }, bodyNodes);
+    card.appendChild(body);
+
+    const actions = el('div', { className: 'modal-actions' });
+    if (neutral) {
+      actions.appendChild(
+        el('button', {
+          type: 'button',
+          className: `modal-action-btn ${neutral.danger ? 'modal-action-danger' : 'modal-action-neutral'} modal-actions-spacer`,
+          text: neutral.label,
+          onClick: () => {
+            if (!neutral.keepOpen) popModal();
+            neutral.action();
+          },
+        })
+      );
+    }
+    if (negative) {
+      actions.appendChild(
+        el('button', {
+          type: 'button',
+          className: 'modal-action-btn modal-action-negative',
+          text: negative,
+          onClick: popModal,
+        })
+      );
+    }
+    if (positive && onPositive) {
+      actions.appendChild(
+        el('button', {
+          type: 'button',
+          className: `modal-action-btn ${positiveDanger ? 'modal-action-danger' : 'modal-action-positive'}`,
+          text: positive,
+          onClick: () => {
+            try {
+              const shouldClose = onPositive();
+              if (!keepOpenOnPositive && shouldClose !== false) popModal();
+            } catch (err) {
+              showToast(err && err.message ? err.message : '입력 값을 확인해 주세요.');
+            }
+          },
+        })
+      );
+    }
+    card.appendChild(actions);
+    pushModal(card);
+  }
+
+  function openConfirmDialog(title, message, positiveLabel, onConfirm, danger) {
+    openModal({
+      title,
+      bodyNodes: [el('div', { className: 'modal-message', text: message })],
+      positive: positiveLabel,
+      positiveDanger: Boolean(danger),
+      onPositive: onConfirm,
+    });
+  }
+
+  function openOptionPicker(title, options, currentIdx, clearLabel, onSelect) {
+    const list = el('div', { className: 'option-list' });
+    options.forEach((label, idx) => {
+      list.appendChild(
+        el('button', {
+          type: 'button',
+          className: `option-item${idx === currentIdx ? ' selected' : ''}`,
+          text: label,
+          onClick: () => {
+            popModal();
+            onSelect(idx);
+          },
+        })
+      );
+    });
+    openModal({
+      title,
+      bodyNodes: [list],
+      positive: null,
+      neutral: clearLabel
+        ? {
+            label: clearLabel,
+            action: () => onSelect(-1),
+          }
+        : null,
+    });
+  }
+
+  function openYearMonthPicker(initialYm, onSelect) {
+    const parsed = L.parseYearMonth(initialYm);
+    const yearInput = el('input', {
+      type: 'number',
+      className: 'field-input',
+      min: 1900,
+      max: 9999,
+      value: parsed.y,
+    });
+    const monthSelect = el('select', { className: 'field-select' });
+    for (let m = 1; m <= 12; m++) {
+      const opt = el('option', { value: m, text: `${m}월` });
+      if (m === parsed.m) opt.selected = true;
+      monthSelect.appendChild(opt);
+    }
+    openModal({
+      title: '관리 연월',
+      bodyNodes: [
+        el('div', { className: 'ym-grid' }, [
+          el('div', { className: 'field-group' }, [
+            el('label', { className: 'field-label', text: '연도' }),
+            yearInput,
+          ]),
+          el('div', { className: 'field-group' }, [
+            el('label', { className: 'field-label', text: '월' }),
+            monthSelect,
+          ]),
+        ]),
+      ],
+      positive: '선택',
+      onPositive: () => {
+        const y = Number(yearInput.value);
+        const m = Number(monthSelect.value);
+        if (!Number.isInteger(y) || y < 1900 || y > 9999) {
+          throw new Error('올바른 연도를 입력해 주세요.');
+        }
+        onSelect(L.formatYearMonth(y, m));
+      },
+    });
+  }
+
+  function openDayOfMonthPicker(initialDay, onSelect) {
+    const grid = el('div', { className: 'day-grid' });
+    for (let d = 1; d <= 31; d++) {
+      grid.appendChild(
+        el('button', {
+          type: 'button',
+          className: `day-cell-btn${d === initialDay ? ' selected' : ''}`,
+          text: String(d),
+          onClick: () => {
+            popModal();
+            onSelect(d);
+          },
+        })
+      );
+    }
+    openModal({
+      title: '매월 예정일',
+      bodyNodes: [grid],
+      positive: null,
+    });
+  }
+
+  function fieldGroup(label, inputEl, extraNode) {
+    return el('div', { className: 'field-group' }, [
+      el('label', { className: 'field-label', text: label }),
+      inputEl,
+      extraNode || null,
+    ]);
+  }
+
+  function parseSignedInt(raw, errMsg) {
+    const trimmed = String(raw || '').trim();
+    if (!/^-?\d+$/.test(trimmed)) throw new Error(errMsg);
+    const val = Number(trimmed);
+    if (!Number.isSafeInteger(val)) throw new Error(errMsg);
+    return val;
+  }
+
+  function parsePositiveAmount(raw) {
+    const trimmed = String(raw || '').trim();
+    if (!/^\d+$/.test(trimmed)) throw new Error('1원 이상인 금액을 입력해 주세요.');
+    const val = Number(trimmed);
+    if (!L.isIntInRange(val, 1, L.MAX_AMOUNT)) throw new Error('1원 이상인 금액을 입력해 주세요.');
+    return val;
+  }
+
+  // Dialogs
+  function openPeriodDialog(existing, prefilledStart) {
+    const today = L.seoulToday();
+    const existingIdx = existing ? state.ledger.periods.findIndex((p) => p.id === existing.id) : -1;
+    const prevPeriod = existingIdx > 0 ? state.ledger.periods[existingIdx - 1] : null;
+    const nextPeriod = existingIdx >= 0 && existingIdx + 1 < state.ledger.periods.length
+      ? state.ledger.periods[existingIdx + 1]
+      : null;
+
+    const minStart = prevPeriod ? L.addDays(prevPeriod.end, 1) : L.FIRST_DATE;
+    const maxEnd = nextPeriod ? L.addDays(nextPeriod.start, -1) : L.LAST_DATE;
+
+    let start;
+    if (existing) {
+      start = existing.start;
+    } else if (prefilledStart) {
+      start = L.clampDate(prefilledStart, L.FIRST_DATE, L.LAST_DATE);
+    } else {
+      const candidate = L.clampDate(today, L.FIRST_DATE, L.LAST_DATE);
+      if (!state.ledger.periods.some((p) => p.start === candidate)) {
+        start = candidate;
+      } else {
+        const latest = L.latestPeriod(state.ledger);
+        start = latest ? L.clampDate(L.addDays(latest.end, 1), L.FIRST_DATE, L.LAST_DATE) : candidate;
+      }
+    }
+
+    let end = existing ? existing.end : L.minDate(L.LAST_DATE, L.addDays(start, 29));
+
+    function suggestedMonth(dateIso) {
+      const { d } = L.parseDateParts(dateIso);
+      return L.yearMonthFromDate(d >= 25 ? L.addDays(dateIso, 7) : dateIso);
+    }
+
+    let month = existing ? existing.month : suggestedMonth(start);
+    let monthPicked = Boolean(existing);
+    let defaultCarry = existing ? existing.carry : L.carryFor(state.ledger, start, today);
+
+    const carryInput = el('input', {
+      type: 'number',
+      className: 'field-input',
+      value: String(defaultCarry),
+    });
+    carryInput.addEventListener('focus', () => carryInput.select());
+
+    const startInput = el('input', {
+      type: 'date',
+      className: 'field-input',
+      value: start,
+      min: existing ? minStart : L.FIRST_DATE,
+      max: existing ? maxEnd : L.LAST_DATE,
+    });
+
+    function refreshDefaultCarry(newStart) {
+      if (existing) return;
+      try {
+        const revised = L.carryFor(state.ledger, newStart, today);
+        if (carryInput.value.trim() === String(defaultCarry)) {
+          carryInput.value = String(revised);
+        }
+        defaultCarry = revised;
+      } catch (_) {
+        // ignore
+      }
+    }
+
+    // Item 8: When creating a new period, selecting 관리 연월 sets start date to 1st of that month
+    const monthBtn = el('button', {
+      type: 'button',
+      className: 'btn choice-btn',
+      text: L.monthLabel(month),
+      onClick: () =>
+        openYearMonthPicker(month, (picked) => {
+          month = picked;
+          monthPicked = true;
+          monthBtn.textContent = L.monthLabel(month);
+          if (!existing) {
+            const firstOfMonth = `${month}-01`;
+            start = L.clampDate(firstOfMonth, L.FIRST_DATE, L.LAST_DATE);
+            startInput.value = start;
+            refreshDefaultCarry(start);
+          }
+        }),
+    });
+
+    const titleInput = el('input', {
+      type: 'text',
+      className: 'field-input',
+      value: existing ? existing.title : '',
+      placeholder: '예: 12월 생활비',
+    });
+
+    let endInput = null;
+    let daysPill = null;
+    let syncCarryCheck = null;
+    let syncCarryRow = null;
+
+    function updatePeriodMeta() {
+      if (!existing || !daysPill) return;
+      try {
+        const count = L.daysBetween(start, end) + 1;
+        daysPill.textContent = count > 0 ? `총 ${count}일 (${L.shortDate(start)} ~ ${L.shortDate(end)})` : '종료일은 시작일 이후여야 해요.';
+      } catch (_) {
+        daysPill.textContent = '';
+      }
+    }
+
+    startInput.addEventListener('change', () => {
+      if (!startInput.value) return;
+      start = startInput.value;
+      if (!monthPicked && !existing) {
+        month = suggestedMonth(start);
+        monthBtn.textContent = L.monthLabel(month);
+      }
+      refreshDefaultCarry(start);
+      updatePeriodMeta();
+    });
+
+    const startHint = !existing
+      ? el('div', {
+          className: 'field-hint',
+          text: '기본 기간은 시작일로부터 30일이며, 생성 후 기간 수정에서 늘리거나 줄일 수 있어요.',
+        })
+      : null;
+
+    const bodyNodes = [
+      fieldGroup('관리 연월', monthBtn),
+      fieldGroup('제목', titleInput),
+      fieldGroup('시작일', startInput, startHint),
+    ];
+
+    if (existing) {
+      endInput = el('input', {
+        type: 'date',
+        className: 'field-input',
+        value: end,
+        min: minStart,
+        max: maxEnd,
+      });
+      daysPill = el('div', { className: 'period-days-pill' });
+
+      function setEnd(nextEnd) {
+        if (nextEnd < start) {
+          showToast('종료일은 시작일보다 앞일 수 없어요.');
+          return;
+        }
+        if (nextEnd > maxEnd) {
+          showToast('다음 관리 월과 겹칠 수 없어요.');
+          return;
+        }
+        end = nextEnd;
+        endInput.value = end;
+        updatePeriodMeta();
+      }
+
+      endInput.addEventListener('change', () => {
+        if (!endInput.value) return;
+        end = endInput.value;
+        updatePeriodMeta();
+      });
+
+      const endRow = el('div', { className: 'date-stepper-row' }, [
+        el('button', {
+          type: 'button',
+          className: 'step-btn',
+          text: '-1일',
+          onClick: () => setEnd(L.addDays(end, -1)),
+        }),
+        endInput,
+        el('button', {
+          type: 'button',
+          className: 'step-btn',
+          text: '+1일',
+          onClick: () => setEnd(L.addDays(end, 1)),
+        }),
+      ]);
+
+      bodyNodes.push(fieldGroup('종료일 (늘리기 / 줄이기)', endRow, daysPill));
+      updatePeriodMeta();
+    }
+
+    bodyNodes.push(fieldGroup('전월 이월금', carryInput));
+
+    // Item 3: Only direct previous period (when nextPeriod exists) can optionally sync carry
+    if (existing && nextPeriod) {
+      syncCarryCheck = el('input', { type: 'checkbox', checked: false });
+      syncCarryRow = el('label', { className: 'checkbox-row' }, [
+        syncCarryCheck,
+        el('span', { text: `직전 가계부 잔액을 다음 월(${L.monthLabel(nextPeriod.month)}) 이월금으로 반영` }),
+      ]);
+      bodyNodes.push(syncCarryRow);
+    }
+
+    const neutral = existing
+      ? {
+          label: '삭제',
+          danger: true,
+          action: () =>
+            openConfirmDialog(
+              '관리 월 삭제',
+              `${L.monthLabel(existing.month)} · ${existing.title}을 삭제할까요?`,
+              '삭제',
+              () =>
+                perform(() => {
+                  const next = L.deletePeriod(state.ledger, existing.id);
+                  commit(next, { opened: L.latestPeriod(next) });
+                }),
+              true
+            ),
+        }
+      : null;
+
+    function executePeriodUpdate(carryValue, startNextAfter) {
+      const syncCarry = Boolean(syncCarryCheck && syncCarryCheck.checked);
+      const next = L.updatePeriod(
+        state.ledger,
+        existing.id,
+        month,
+        titleInput.value,
+        start,
+        end,
+        carryValue,
+        today,
+        syncCarry
+      );
+      const updated = next.periods.find((p) => p.id === existing.id);
+      commit(next, { opened: updated });
+      if (startNextAfter) {
+        openPeriodDialog(null, L.addDays(end, 1));
+      }
+    }
+
+    function runDeletionCheckThenSave(carryValue, startNextAfter) {
+      const preview = L.previewPeriodChanges(state.ledger, existing.id, start, end, today);
+      if (preview.totalDropped === 0) {
+        closeAllModals();
+        perform(() => executePeriodUpdate(carryValue, startNextAfter));
+        return;
+      }
+      const lines = ['기간을 줄이면 제외되는 날짜의 아래 내역이 함께 삭제돼요.'];
+      if (preview.droppedOther.length > 0) {
+        lines.push(`• 일반/완료 거래: ${preview.droppedOther.length}건`);
+      }
+      if (preview.droppedFixed.length > 0) {
+        lines.push(
+          `• 예정 고정 지출: ${preview.droppedFixed.length}건 (총 ${L.money(preview.droppedFixedSum)})`
+        );
+      }
+      lines.push('\n계속 진행할까요?');
+
+      openModal({
+        title: '줄어드는 날짜의 거래 삭제',
+        bodyNodes: [el('div', { className: 'modal-message', text: lines.join('\n') })],
+        positive: '삭제하고 저장',
+        positiveDanger: true,
+        keepOpenOnPositive: true,
+        onPositive: () => {
+          closeAllModals();
+          perform(() => executePeriodUpdate(carryValue, startNextAfter));
+        },
+      });
+    }
+
+    openModal({
+      title: existing ? '기간 수정' : '새 관리 월',
+      bodyNodes,
+      positive: existing ? '저장' : '시작하기',
+      keepOpenOnPositive: Boolean(existing),
+      neutral,
+      onPositive: () => {
+        if (!startInput.value) throw new Error('올바른 시작일을 선택해 주세요.');
+        start = startInput.value;
+        const carryValue = parseSignedInt(carryInput.value, '전월 이월금을 입력해 주세요.');
+        if (!existing) {
+          const next = L.startPeriod(state.ledger, month, titleInput.value, start, carryValue, today);
+          const created = next.periods.find((p) => p.month === month);
+          commit(next, { opened: created });
+          return true;
+        }
+
+        if (!endInput || !endInput.value) throw new Error('올바른 종료일을 선택해 주세요.');
+        end = endInput.value;
+        // Dry-run validation before showing warning dialogs
+        L.updatePeriod(state.ledger, existing.id, month, titleInput.value, start, end, carryValue, today, false);
+
+        const isLatest = existing.id === L.latestPeriod(state.ledger)?.id;
+        if (isLatest && end < today && end < existing.end) {
+          const nextStartDay = L.addDays(end, 1);
+          openModal({
+            title: '이번 가계부 종료',
+            bodyNodes: [
+              el('div', {
+                className: 'modal-message',
+                text: `종료일을 오늘(${L.shortDate(today)}) 이전으로 줄이면 이번 가계부가 종료됩니다.\n끊긴 다음 날(${L.shortDate(nextStartDay)})을 기준으로 새 가계부를 시작할까요?\n\n※ 종료한 가계부는 나중에 다시 이어붙일 수 없어요.`,
+              }),
+            ],
+            positive: '새 가계부 시작',
+            keepOpenOnPositive: true,
+            neutral: {
+              label: '종료만 하기',
+              action: () => runDeletionCheckThenSave(carryValue, false),
+            },
+            onPositive: () => {
+              popModal();
+              runDeletionCheckThenSave(carryValue, true);
+            },
+          });
+          return false;
+        }
+
+        runDeletionCheckThenSave(carryValue, false);
+        return false;
+      },
+    });
+  }
+
+  function openCarryDialog(period) {
+    const carryInput = el('input', {
+      type: 'number',
+      className: 'field-input',
+      value: String(period.carry),
+    });
+    carryInput.addEventListener('focus', () => carryInput.select());
+
+    openModal({
+      title: '전월 이월금 수정',
+      bodyNodes: [
+        el('div', { className: 'modal-note', text: `${L.monthLabel(period.month)} · ${period.title}` }),
+        fieldGroup('전월 이월금', carryInput),
+      ],
+      onPositive: () => {
+        const value = parseSignedInt(carryInput.value, '전월 이월금을 입력해 주세요.');
+        commit(L.updateCarry(state.ledger, period.id, value));
+      },
+    });
+  }
+
+  function openBudgetDialog() {
+    const costInput = el('input', {
+      type: 'number',
+      inputmode: 'numeric',
+      className: 'field-input',
+      value: String(state.ledger.spendBudget),
+    });
+    costInput.addEventListener('focus', () => costInput.select());
+
+    openModal({
+      title: '소비 1회 예산 관리',
+      bodyNodes: [fieldGroup('소비 1회 예산', costInput)],
+      onPositive: () => {
+        const value = parsePositiveAmount(costInput.value);
+        commit({ ...state.ledger, spendBudget: value });
+      },
+    });
+  }
+
+  function createAccordion(title, contentNodes) {
+    let open = false;
+    const arrow = el('span', { className: 'accordion-arrow', text: '▸' });
+    const summaryEl = el('span', { className: 'accordion-summary' });
+    const bodyEl = el('div', { className: 'accordion-body hidden' }, contentNodes);
+    const toggleBtn = el(
+      'button',
+      {
+        type: 'button',
+        className: 'accordion-toggle',
+        'aria-expanded': 'false',
+        onClick: () => {
+          open = !open;
+          arrow.textContent = open ? '▾' : '▸';
+          toggleBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+          bodyEl.classList.toggle('hidden', !open);
+        },
+      },
+      [
+        el('span', { className: 'accordion-title' }, [arrow, document.createTextNode(` ${title}`)]),
+        summaryEl,
+      ]
+    );
+    const box = el('div', { className: 'accordion-box' }, [toggleBtn, bodyEl]);
+    return {
+      el: box,
+      setSummary(text) {
+        summaryEl.textContent = text || '';
+      },
+    };
+  }
+
+  function openRuleDialog(rule) {
+    const today = L.seoulToday();
+    let kind = rule ? rule.kind : L.Kind.EXPENSE;
+    let day = rule ? rule.day : L.parseDateParts(today).d;
+
+    const nameInput = el('input', {
+      type: 'text',
+      className: 'field-input',
+      value: rule ? rule.name : '',
+    });
+
+    const allowanceCheck = el('input', {
+      type: 'checkbox',
+      checked: Boolean(rule && rule.id === state.ledger.allowanceId),
+    });
+    const allowanceWrap = el('div', { className: `field-group${kind === L.Kind.INCOME ? '' : ' hidden'}` }, [
+      el('label', { className: 'checkbox-row' }, [
+        allowanceCheck,
+        el('span', { text: '새 관리 월 시작일에 자동 반영 (월급·용돈 등)' }),
+      ]),
+      el('div', {
+        className: 'field-hint',
+        text: '월급날·용돈날처럼 관리 월 시작일에 맞춰 자동으로 들어오게 할 수입만 체크하세요. 매달 고정된 날짜에 들어오는 수입은 체크하지 않아도 돼요.',
+      }),
+    ]);
+
+    const variableCheck = el('input', {
+      type: 'checkbox',
+      checked: Boolean(rule && rule.variable),
+    });
+    const variableRow = el('label', { className: 'checkbox-row' }, [
+      variableCheck,
+      el('span', { text: '금액이 매달 달라져요 (미확정 고정비)' }),
+    ]);
+
+    const dayBtn = el('button', {
+      type: 'button',
+      className: 'btn choice-btn',
+      text: `${day}일`,
+      onClick: () =>
+        openDayOfMonthPicker(day, (picked) => {
+          day = picked;
+          updateDayUi();
+        }),
+    });
+
+    function updateDayUi() {
+      dayBtn.disabled = allowanceCheck.checked;
+      dayBtn.textContent = allowanceCheck.checked ? '관리 월 시작일' : `${day}일`;
+    }
+
+    allowanceCheck.addEventListener('change', updateDayUi);
+    updateDayUi();
+
+    const amountInput = el('input', {
+      type: 'number',
+      inputmode: 'numeric',
+      className: 'field-input',
+      value: rule ? String(rule.amount) : '',
+      placeholder: '예상 금액 (원)',
+    });
+
+    const accountInput = el('input', {
+      type: 'text',
+      className: 'field-input',
+      value: rule ? rule.account : '',
+      placeholder: '예: 하나은행 (선택)',
+    });
+
+    const shiftHolidayCheck = el('input', {
+      type: 'checkbox',
+      checked: Boolean(rule && rule.kind === L.Kind.EXPENSE && rule.shiftHoliday),
+    });
+    const shiftHolidayRow = el('label', { className: `checkbox-row${kind === L.Kind.EXPENSE ? '' : ' hidden'}` }, [
+      shiftHolidayCheck,
+      el('span', { text: '예정일이 주말·공휴일이면 다음 영업일로 이동' }),
+    ]);
+
+    const notifyCheck = el('input', {
+      type: 'checkbox',
+      checked: rule ? (rule.kind === L.Kind.EXPENSE ? rule.notify !== false : true) : true,
+    });
+    const notifyRow = el('label', { className: `checkbox-row${kind === L.Kind.EXPENSE ? '' : ' hidden'}` }, [
+      notifyCheck,
+      el('span', { text: '이 고정비 알림 받기' }),
+    ]);
+
+    const extraAccordion = createAccordion('추가 옵션', [
+      fieldGroup('입출금 계좌', accountInput),
+      shiftHolidayRow,
+      notifyRow,
+    ]);
+
+    function updateAccordionSummary() {
+      const parts = [];
+      const acc = accountInput.value.trim();
+      if (acc) parts.push(acc);
+      if (kind === L.Kind.EXPENSE) {
+        if (shiftHolidayCheck.checked) parts.push('휴일 이연');
+        if (!notifyCheck.checked) parts.push('알림 꺼짐');
+        extraAccordion.setSummary(parts.length > 0 ? parts.join(' · ') : '계좌·휴일·알림');
+      } else {
+        extraAccordion.setSummary(parts.length > 0 ? parts.join(' · ') : '입출금 계좌');
+      }
+    }
+
+    accountInput.addEventListener('input', updateAccordionSummary);
+    shiftHolidayCheck.addEventListener('change', updateAccordionSummary);
+    notifyCheck.addEventListener('change', updateAccordionSummary);
+    updateAccordionSummary();
+
+    const kindBtn = el('button', {
+      type: 'button',
+      className: 'btn choice-btn',
+      text: L.Kind.label(kind),
+      onClick: () =>
+        openOptionPicker('거래 유형', ['지출', '수입'], kind === L.Kind.INCOME ? 1 : 0, null, (idx) => {
+          kind = idx === 1 ? L.Kind.INCOME : L.Kind.EXPENSE;
+          kindBtn.textContent = L.Kind.label(kind);
+          const isIncome = kind === L.Kind.INCOME;
+          allowanceWrap.classList.toggle('hidden', !isIncome);
+          shiftHolidayRow.classList.toggle('hidden', isIncome);
+          notifyRow.classList.toggle('hidden', isIncome);
+          if (!isIncome) {
+            allowanceCheck.checked = false;
+            updateDayUi();
+          } else {
+            shiftHolidayCheck.checked = false;
+          }
+          updateAccordionSummary();
+        }),
+    });
+
+    const applyCurrentCheck = el('input', { type: 'checkbox', checked: true });
+    const applyCurrentRow = rule && L.latestPeriod(state.ledger)
+      ? el('label', { className: 'checkbox-row' }, [
+          applyCurrentCheck,
+          el('span', { text: '현재 관리 월의 예정 거래에도 바로 반영' }),
+        ])
+      : null;
+
+    const neutral = rule
+      ? {
+          label: '삭제',
+          danger: true,
+          action: () =>
+            openConfirmDialog(
+              '고정비 일정 삭제',
+              `'${rule.name}' 고정비 일정을 삭제할까요?\n\n이미 달력에 등록된 거래는 유지되며, 앞으로 새로 만드는 관리 월부터 적용되지 않아요.`,
+              '삭제',
+              () => perform(() => commit(L.deleteRule(state.ledger, rule.id))),
+              true
+            ),
+        }
+      : null;
+
+    openModal({
+      title: '고정비 관리',
+      bodyNodes: [
+        fieldGroup('일정 이름', nameInput),
+        fieldGroup('거래 유형', kindBtn),
+        allowanceWrap,
+        variableRow,
+        fieldGroup('매월 예정일', dayBtn),
+        fieldGroup('예상 금액', amountInput),
+        extraAccordion.el,
+        applyCurrentRow,
+      ],
+      neutral,
+      onPositive: () => {
+        const title = nameInput.value.trim();
+        if (!title) throw new Error('일정 이름을 입력해 주세요.');
+        const isExpense = kind === L.Kind.EXPENSE;
+        const updatedRule = {
+          id: rule ? rule.id : L.newId(),
+          name: title,
+          kind,
+          day,
+          amount: parsePositiveAmount(amountInput.value),
+          account: accountInput.value.trim(),
+          variable: variableCheck.checked,
+          shiftHoliday: isExpense ? shiftHolidayCheck.checked : false,
+          notify: isExpense ? notifyCheck.checked : false,
+        };
+        commit(
+          L.saveRule(
+            state.ledger,
+            updatedRule,
+            allowanceCheck.checked,
+            today,
+            Boolean(rule && applyCurrentCheck.checked)
+          )
+        );
+      },
+    });
+  }
+
+  function openEntryDialog(period, dayIso, entry, confirmMode) {
+    const today = L.seoulToday();
+    const fixed = Boolean(entry && entry.ruleId != null);
+    let date = entry ? entry.date : dayIso || L.clampDate(today, period.start, period.end);
+    let kind = entry ? entry.kind : L.Kind.EXPENSE;
+    let prepaid = null;
+    const pending = !entry ? L.totals(state.ledger, period, today).pending : [];
+
+    const nameInput = fixed
+      ? el('input', {
+          type: 'text',
+          className: 'field-input',
+          value: entry.name,
+        })
+      : null;
+
+    const accountInput = fixed
+      ? el('input', {
+          type: 'text',
+          className: 'field-input',
+          value: entry.account || '',
+          placeholder: '입출금 계좌 (선택)',
+        })
+      : null;
+
+    const amountInput = el('input', {
+      type: 'number',
+      inputmode: 'numeric',
+      className: 'field-input',
+      value: entry ? String(entry.amount) : '',
+    });
+    amountInput.addEventListener('focus', () => amountInput.select());
+
+    const memoInput = el('input', {
+      type: 'text',
+      className: 'field-input',
+      value: entry ? entry.memo || '' : '',
+      placeholder: '예: 점심 식사, 약속 예산 (선택)',
+    });
+
+    const prepayBtn = el('button', {
+      type: 'button',
+      className: 'btn btn-full',
+      text: '고정비 미리 결제',
+      onClick: () => {
+        const candidates = pending.filter((p) => date < p.date);
+        if (candidates.length === 0) {
+          showToast('이 날짜에 미리 결제할 고정비가 없어요.');
+          return;
+        }
+        openOptionPicker(
+          '고정비 미리 결제',
+          candidates.map((c) => `${L.shortDate(c.date)} · ${c.name} · ${L.money(c.amount)}`),
+          candidates.indexOf(prepaid),
+          '일반 지출',
+          (idx) => {
+            prepaid = idx >= 0 ? candidates[idx] : null;
+            amountInput.value = prepaid ? String(prepaid.amount) : '';
+            prepayBtn.textContent = prepaid ? `고정비 미리 결제 · ${prepaid.name}` : '고정비 미리 결제';
+          }
+        );
+      },
+    });
+
+    function updatePrepayUi() {
+      const visible = !entry && kind === L.Kind.EXPENSE && date <= today && pending.length > 0;
+      prepayBtn.classList.toggle('hidden', !visible);
+      if (prepaid && (!visible || date >= prepaid.date)) {
+        prepaid = null;
+        prepayBtn.textContent = '고정비 미리 결제';
+        amountInput.value = '';
+      }
+    }
+
+    const bodyNodes = [];
+    let dateInput = null;
+
+    if (confirmMode && entry) {
+      bodyNodes.push(
+        el('div', {
+          className: 'modal-note',
+          text: `${L.shortDate(entry.date)} · ${entry.name}${entry.account ? ` · ${entry.account}` : ''}`,
+        })
+      );
+      bodyNodes.push(fieldGroup('실제 결제 금액', amountInput));
+      bodyNodes.push(fieldGroup('메모', memoInput));
+    } else {
+      if (dayIso && !entry) {
+        bodyNodes.push(el('div', { className: 'modal-note', text: L.shortDate(date) }));
+      } else {
+        // Item 7: Fixed entries can also edit date freely within period range
+        dateInput = el('input', {
+          type: 'date',
+          className: 'field-input',
+          value: date,
+          min: period.start,
+          max: period.end,
+        });
+        dateInput.addEventListener('change', () => {
+          if (!dateInput.value) return;
+          date = dateInput.value;
+          updatePrepayUi();
+        });
+        bodyNodes.push(fieldGroup('날짜', dateInput));
+      }
+
+      if (fixed) {
+        bodyNodes.push(fieldGroup('거래 이름', nameInput));
+      }
+
+      const kindBtn = el('button', {
+        type: 'button',
+        className: 'btn choice-btn',
+        text: L.Kind.label(kind),
+        onClick: () =>
+          openOptionPicker('거래 유형', ['지출', '수입'], kind === L.Kind.INCOME ? 1 : 0, null, (idx) => {
+            kind = idx === 1 ? L.Kind.INCOME : L.Kind.EXPENSE;
+            kindBtn.textContent = L.Kind.label(kind);
+            updatePrepayUi();
+          }),
+      });
+      bodyNodes.push(fieldGroup('거래 유형', kindBtn));
+
+      if (!entry) bodyNodes.push(prepayBtn);
+      bodyNodes.push(fieldGroup('금액', amountInput));
+      if (fixed) {
+        const entryExtra = createAccordion('추가 옵션', [fieldGroup('입출금 계좌', accountInput)]);
+        const syncEntryExtra = () => {
+          entryExtra.setSummary(accountInput.value.trim() || '입출금 계좌');
+        };
+        accountInput.addEventListener('input', syncEntryExtra);
+        syncEntryExtra();
+        bodyNodes.push(entryExtra.el);
+      }
+      bodyNodes.push(fieldGroup('메모', memoInput));
+      updatePrepayUi();
+    }
+
+    const title = confirmMode
+      ? '실제 금액 확정'
+      : fixed
+        ? '고정 거래 수정'
+        : entry
+          ? '거래 수정'
+          : '거래 추가';
+
+    openModal({
+      title,
+      bodyNodes,
+      positive: confirmMode ? '확정' : '저장',
+      onPositive: () => {
+        if (dateInput && dateInput.value) date = dateInput.value;
+        const value = parsePositiveAmount(amountInput.value);
+        const memoText = memoInput.value.trim();
+        let updated;
+        if (prepaid) {
+          updated = { ...prepaid, amount: value, date, memo: memoText, unconfirmed: false };
+        } else if (confirmMode && entry) {
+          updated = { ...entry, amount: value, memo: memoText, unconfirmed: false };
+        } else if (fixed) {
+          const nextName = nameInput.value.trim();
+          if (!nextName) throw new Error('거래 이름을 입력해 주세요.');
+          updated = {
+            ...entry,
+            name: nextName,
+            kind,
+            amount: value,
+            date,
+            account: accountInput.value.trim(),
+            memo: memoText,
+            unconfirmed: date <= today ? false : Boolean(entry.unconfirmed),
+          };
+        } else if (entry) {
+          const oldKindLabel = L.Kind.label(entry.kind);
+          updated = {
+            ...entry,
+            amount: value,
+            date,
+            kind,
+            name: entry.name === oldKindLabel ? L.Kind.label(kind) : entry.name,
+            memo: memoText,
+          };
+        } else {
+          updated = {
+            id: L.newId(),
+            name: L.Kind.label(kind),
+            kind,
+            amount: value,
+            date,
+            account: '',
+            ruleId: null,
+            due: null,
+            memo: memoText,
+            unconfirmed: false,
+          };
+        }
+        commit(L.saveEntry(state.ledger, period, updated, today, Boolean(prepaid)), { focus: date });
+      },
+    });
+  }
+
+  // Navigation & Global Events
+  els.brandBtn.addEventListener('click', () => setPage('CALENDAR'));
+  els.navTabs.forEach((btn) => {
+    btn.addEventListener('click', () => setPage(btn.dataset.page));
+  });
+
+  document.addEventListener('click', () => {
+    if (state.closeInfoPopover) state.closeInfoPopover();
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      if (state.modalStack.length > 0) {
+        popModal();
+      } else if (state.closeInfoPopover) {
+        state.closeInfoPopover();
+      }
+    }
+  });
+
+  // Android Back Button & Native Callbacks
+  global.jokjebiHandleBack = function () {
+    if (state.modalStack.length > 0) {
+      popModal();
+      return true;
+    }
+    if (state.page !== 'CALENDAR') {
+      setPage('CALENDAR');
+      return true;
+    }
+    if (state.expanded !== null) {
+      const saved = captureScroll();
+      state.expanded = null;
+      state.activeEntryId = null;
+      render(saved);
+      return true;
+    }
+    return false;
+  };
+
+  global.jokjebiOnBackupLoaded = function (rawText) {
+    handleBackupText(rawText);
+  };
+
+  global.jokjebiOnBackupError = function (msg) {
+    showToast(msg || '가계부 JSON 백업을 읽지 못했어요.');
+  };
+
+  // Midnight / date change check every 20 seconds
+  setInterval(() => {
+    const nowDay = L.seoulToday();
+    if (nowDay !== state.renderedDay) {
+      render(captureScroll());
+    }
+  }, 20000);
+
+  // Boot
+  loadInitialLedger();
+  state.selected = L.latestPeriod(state.ledger)?.id || null;
+  render();
+})(window);
+
+  </script>
+</body>
+</html>

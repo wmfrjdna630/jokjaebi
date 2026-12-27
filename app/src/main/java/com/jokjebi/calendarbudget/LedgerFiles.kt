@@ -7,7 +7,7 @@ import java.io.File
 import java.io.OutputStream
 import java.time.LocalDate
 import java.time.YearMonth
-import java.time.temporal.ChronoUnit
+import java.time.ZoneId
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
@@ -16,7 +16,24 @@ internal class LedgerStore(private val file: File) {
 
     fun exists() = file.exists() || File(file.path + ".bak").exists()
 
-    fun load() = decodeBackup(JSONObject(storage.readFully().toString(Charsets.UTF_8)))
+    fun load(): Ledger {
+        val raw = JSONObject(storage.readFully().toString(Charsets.UTF_8))
+        return decodeBackup(raw)
+    }
+
+    fun loadAndMigrateIfNeeded(): Ledger {
+        val raw = JSONObject(storage.readFully().toString(Charsets.UTF_8))
+        val rem = raw.optJSONObject("state")?.optJSONObject("reminder")
+        val needsMigration = rem == null ||
+            !rem.has("defaultHourVersion") ||
+            rem.isNull("defaultHourVersion") ||
+            rem.optInt("defaultHourVersion", 1) < REMINDER_TIME_VERSION
+        val decoded = decodeBackup(raw)
+        if (needsMigration) {
+            save(decoded)
+        }
+        return decoded
+    }
 
     fun save(ledger: Ledger) {
         val bytes = encodeBackup(ledger).toByteArray(Charsets.UTF_8)
@@ -36,19 +53,31 @@ internal fun encodeBackup(ledger: Ledger): String = JSONObject()
     .put("state", JSONObject()
         .put("spendBudget", ledger.spendBudget)
         .put("allowanceId", ledger.allowanceId ?: JSONObject.NULL)
+        .put("reminder", ledger.reminder.asJson())
         .put("rules", JSONArray(ledger.rules.map(Rule::asJson)))
         .put("periods", JSONArray(ledger.periods.map(Period::asJson))))
     .toString(2)
 
+private fun ReminderSettings.asJson() = JSONObject()
+    .put("enabled", enabled)
+    .put("hour", hour)
+    .put("minute", minute)
+    .put("dayBefore", dayBefore)
+    .put("sameDay", sameDay)
+    .put("defaultHourVersion", defaultHourVersion)
+
 private fun Rule.asJson() = JSONObject()
     .put("id", id).put("name", name).put("kind", kind.name)
     .put("day", day).put("amount", amount).put("account", account)
+    .put("variable", variable)
+    .put("shiftHoliday", if (kind == Kind.EXPENSE) shiftHoliday else false)
+    .put("notify", if (kind == Kind.EXPENSE) notify else false)
 
 private fun Entry.asJson() = JSONObject()
     .put("id", id).put("name", name).put("kind", kind.name)
     .put("amount", amount).put("date", date.toString()).put("account", account)
     .put("ruleId", ruleId ?: JSONObject.NULL).put("due", due?.toString() ?: JSONObject.NULL)
-    .put("memo", memo)
+    .put("memo", memo).put("unconfirmed", unconfirmed)
 
 private fun Period.asJson() = JSONObject()
     .put("id", id).put("month", month.toString()).put("title", title)
@@ -57,6 +86,7 @@ private fun Period.asJson() = JSONObject()
     .put("rules", JSONArray(rules.map(Rule::asJson)))
     .put("allowanceId", allowanceId ?: JSONObject.NULL)
     .put("extensionDays", extensionDays)
+    .put("skippedOccurrences", JSONArray(skippedOccurrences))
 
 internal fun decodeBackup(bundle: JSONObject): Ledger {
     val state = bundle.getJSONObject("state")
@@ -65,10 +95,11 @@ internal fun decodeBackup(bundle: JSONObject): Ledger {
         2L -> {
             val periods = state.objects("periods")
             Ledger(
-                periods.mapIndexed { index, period -> decodePeriod(period, index == periods.lastIndex) },
+                periods.map(::decodePeriod),
                 state.objects("rules").map(::decodeRule),
                 state.optional("allowanceId"),
                 state.integer("spendBudget"),
+                decodeReminder(state.optJSONObject("reminder")),
             )
         }
         else -> error("지원하지 않는 백업 버전이에요.")
@@ -77,38 +108,61 @@ internal fun decodeBackup(bundle: JSONObject): Ledger {
     return ledger
 }
 
-private fun decodePeriod(value: JSONObject, isLatest: Boolean): Period {
-    val start = value.date("start")
-    val end = value.date("end")
-    val extensionDays = when {
-        value.has("extensionDays") -> Math.toIntExact(value.integer("extensionDays"))
-        // Older v2 backups only recorded the end date. The open period starts with 30 days.
-        isLatest -> Math.toIntExact((ChronoUnit.DAYS.between(start, end) - 29).coerceAtLeast(0))
-        else -> 0
-    }
-    return Period(
-        value.text("id"), YearMonth.parse(value.text("month")), value.text("title"), start, end, value.integer("carry"),
-        value.objects("entries").map(::decodeEntry), value.objects("rules").map(::decodeRule),
-        value.optional("allowanceId"), extensionDays,
+private fun decodeReminder(value: JSONObject?): ReminderSettings {
+    if (value == null) return ReminderSettings()
+    val ver = if (value.has("defaultHourVersion") && !value.isNull("defaultHourVersion")) {
+        Math.toIntExact(value.integer("defaultHourVersion"))
+    } else 1
+    val migrated = ver < REMINDER_TIME_VERSION
+    return ReminderSettings(
+        enabled = value.optBoolean("enabled", true),
+        hour = if (migrated) 9 else if (value.has("hour") && !value.isNull("hour")) Math.toIntExact(value.integer("hour")) else 9,
+        minute = if (migrated) 0 else if (value.has("minute") && !value.isNull("minute")) Math.toIntExact(value.integer("minute")) else 0,
+        dayBefore = value.optBoolean("dayBefore", true),
+        sameDay = value.optBoolean("sameDay", true),
+        defaultHourVersion = REMINDER_TIME_VERSION,
     )
 }
 
-private fun decodeRule(value: JSONObject) = Rule(
-    value.text("id"), value.text("name"), Kind.valueOf(value.text("kind")),
-    Math.toIntExact(value.integer("day")), value.integer("amount"), value.text("account"),
-)
+private fun decodePeriod(value: JSONObject): Period {
+    val start = value.date("start")
+    val end = value.date("end")
+    val extensionDays = if (value.has("extensionDays") && !value.isNull("extensionDays")) {
+        Math.toIntExact(value.integer("extensionDays")).coerceAtLeast(0)
+    } else 0
+    val skipped = value.optJSONArray("skippedOccurrences")?.let { arr ->
+        List(arr.length()) { arr.optString(it) }.filter { it.isNotBlank() }
+    } ?: emptyList()
+    return Period(
+        value.text("id"), YearMonth.parse(value.text("month")), value.text("title"), start, end, value.integer("carry"),
+        value.objects("entries").map(::decodeEntry), value.objects("rules").map(::decodeRule),
+        value.optional("allowanceId"), extensionDays, skipped,
+    )
+}
+
+private fun decodeRule(value: JSONObject): Rule {
+    val kind = Kind.valueOf(value.text("kind"))
+    val isExpense = kind == Kind.EXPENSE
+    return Rule(
+        value.text("id"), value.text("name"), kind,
+        Math.toIntExact(value.integer("day")), value.integer("amount"), value.text("account"),
+        value.optBoolean("variable", false),
+        if (isExpense) value.optBoolean("shiftHoliday", false) else false,
+        if (isExpense) value.optBoolean("notify", true) else false,
+    )
+}
 
 private fun decodeEntry(value: JSONObject) = Entry(
     value.text("id"), value.text("name"), Kind.valueOf(value.text("kind")), value.integer("amount"),
     value.date("date"), value.text("account"), value.optional("ruleId"),
     value.optional("due")?.let(LocalDate::parse),
     value.optional("memo").orEmpty(),
+    value.optBoolean("unconfirmed", false),
 )
 
 private fun decodeLegacy(state: JSONObject): Ledger {
     val accounts = state.objects("accounts").associate { it.text("id") to it.text("name") }
     val oldRules = state.objects("rules")
-    // Version 1 shipped these six untouched templates. Preserve any that the user edited.
     val templates = mapOf(
         "r0" to listOf("휴대폰 요금", "expense", "4", "24000", "a2", "월 4일은 임시 설정"),
         "r1" to listOf("엔화 환전", "exchange", "4", "100000", "a2", "하나 트래블로그"),
@@ -130,7 +184,6 @@ private fun decodeLegacy(state: JSONObject): Ledger {
     val allowanceIds = oldRules.filter { it.optBoolean("startsMonth") && it.text("type") == "income" }
         .map { it.text("id") }.toSet()
     val allowance = rules.firstOrNull { it.id in allowanceIds }?.id
-    // Earlier builds could store plans past a new start. Only actual records follow their date.
     val entriesByMonth = months.associate { it.text("id") to mutableListOf<Entry>() }
     for ((index, month) in months.withIndex()) {
         val monthStart = month.date("start")
@@ -178,16 +231,17 @@ private fun validate(ledger: Ledger) {
         require(allowanceId == null || rules.any { it.id == allowanceId && it.kind == Kind.INCOME })
     }
     require(ledger.spendBudget in 1..MAX_AMOUNT)
+    require(ledger.reminder.hour in 0..23 && ledger.reminder.minute in 0..59)
     checkRules(ledger.rules, ledger.allowanceId)
     require(ledger.periods.distinctBy { it.id }.size == ledger.periods.size)
     require(ledger.periods.distinctBy { it.month }.size == ledger.periods.size)
-    require(ledger.periods.zipWithNext().all { (left, right) -> left.end.plusDays(1) == right.start })
+    // Gaps between periods are allowed; overlaps are not.
+    require(ledger.periods.zipWithNext().all { (left, right) -> left.end < right.start })
     val entryIds = mutableSetOf<String>()
     for (period in ledger.periods) {
         require(period.id.isNotBlank() && period.title.isNotBlank() && period.month.year in 1900..9999)
         require(period.start >= FIRST_DATE && period.end in period.start..LAST_DATE)
         require(period.carry in -MAX_AMOUNT..MAX_AMOUNT)
-        require(period.extensionDays.toLong() in 0..(ChronoUnit.DAYS.between(period.start, period.end) - 29).coerceAtLeast(0))
         checkRules(period.rules, period.allowanceId)
         require(period.entries.all {
             it.id.isNotBlank() && entryIds.add(it.id) && it.name.isNotBlank() && it.date in period.start..period.end &&
@@ -210,10 +264,17 @@ private fun JSONObject.objects(key: String) = getJSONArray(key).let { list ->
 
 internal const val XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
-internal fun exportExcel(period: Period, destination: OutputStream) {
+internal fun exportExcel(
+    period: Period,
+    destination: OutputStream,
+    includeFuture: Boolean = true,
+    today: LocalDate = LocalDate.now(ZoneId.of("Asia/Seoul")),
+) {
     val packageNamespace = "http://schemas.openxmlformats.org/package/2006"
     val documentNamespace = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
     val sheetNamespace = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+    val entriesToExport = (if (includeFuture) period.entries else period.entries.filter { it.date <= today })
+        .sortedBy { it.date }
     ZipOutputStream(destination).use { zip ->
         fun part(path: String, body: String) {
             zip.putNextEntry(ZipEntry(path))
@@ -260,8 +321,9 @@ internal fun exportExcel(period: Period, destination: OutputStream) {
                 append("</row>")
             }
             row(1, listOf("날짜", "관리 월", "거래 이름", "수입·지출 구분", "금액", "계좌명", "메모"))
-            for ((index, entry) in period.entries.sortedBy { it.date }.withIndex()) {
-                row(index + 2, listOf(entry.date, period.month, entry.name, entry.kind.label, entry.amount, entry.account, entry.memo))
+            for ((index, entry) in entriesToExport.withIndex()) {
+                val kindLabel = if (entry.date > today) "${entry.kind.label} (예정)" else entry.kind.label
+                row(index + 2, listOf(entry.date, period.month, entry.name, kindLabel, entry.amount, entry.account, entry.memo))
             }
             append("</sheetData></worksheet>")
         })
