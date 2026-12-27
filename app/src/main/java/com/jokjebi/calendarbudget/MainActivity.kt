@@ -201,6 +201,9 @@ class MainActivity : Activity() {
         }
 
         @JavascriptInterface
+        fun isTestBuild(): Boolean = BuildConfig.IS_TEST_ENV
+
+        @JavascriptInterface
         fun toast(value: String) {
             runOnUiThread { message(value) }
         }

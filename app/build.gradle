@@ -15,6 +15,24 @@ android {
         versionName '2.1'
     }
 
+    buildFeatures {
+        buildConfig = true
+    }
+
+    flavorDimensions = ['env']
+    productFlavors {
+        prod {
+            dimension 'env'
+            buildConfigField 'boolean', 'IS_TEST_ENV', 'false'
+        }
+        dev {
+            dimension 'env'
+            applicationIdSuffix '.dev'
+            versionNameSuffix '-dev'
+            buildConfigField 'boolean', 'IS_TEST_ENV', 'true'
+        }
+    }
+
     sourceSets {
         main {
             assets.srcDirs += ['../web']
@@ -69,7 +87,14 @@ tasks.register('exportWeb') {
     }
 }
 
-tasks.matching { it.name == 'assembleDebug' || it.name == 'assembleRelease' || it.name == 'bundleRelease' }.configureEach {
+tasks.matching {
+    it.name in [
+        'assembleDebug', 'assembleRelease', 'bundleRelease',
+        'assembleDevDebug', 'assembleProdDebug',
+        'assembleDevRelease', 'assembleProdRelease',
+        'bundleDevRelease', 'bundleProdRelease'
+    ]
+}.configureEach {
     finalizedBy tasks.named('exportWeb')
 }
 
