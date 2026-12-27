@@ -25,6 +25,7 @@
 | `ui` | 화면·스타일·문구 개선 | `ui: 거래 금액 입력란 증감 화살표 제거` |
 | `refactor` | 동작 변경 없는 코드 정리 | `refactor: 고정비 알림 날짜 계산 함수 분리` |
 | `build` | Gradle·스크립트·빌드 설정 변경 | `build: 안드로이드 실사용(prod)·테스트용(dev) 빌드 분리` |
+| `ci` | GitHub Actions 등 CI/CD 워크플로우 변경 | `ci: GitHub Actions prod·dev APK 자동 빌드 추가` |
 | `test` | 테스트 코드 추가·수정 | `test: 휴일 이연 3단계 알림 시나리오 테스트 추가` |
 | `docs` | 문서(README, 가이드 등) 수정 | `docs: Git 브랜치·커밋 규칙 문서 추가` |
 | `chore` | 설정·기타 유지보수 작업 | `chore: .gitignore에 keystore.properties 추가` |
