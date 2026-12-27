@@ -17,7 +17,26 @@
 | 구분 | Flavor | 패키지 ID (`applicationId`) | 앱 이름 | 용도 |
 | --- | --- | --- | --- | --- |
 | **실사용** | `prod` | `com.jokjebi.calendarbudget` | `족제비 가계부` | 실제 데이터 기록 (`main` 브랜치 기준) |
-| **테스트용** | `dev` | `com.jokjebi.calendarbudget.dev` | `족제비 가계부 (테스트)` | 새 기능·버그 테스트 (`develop` 브랜치 기준, 파란 아이콘·상단 `TEST` 배지) |
+| **테스트용** | `dev` | `com.jokjebi.calendarbudget.dev` | `족제비 가계부 (테스트)` | 새 기능·버그 테스트 (`develop` 브랜치 기준, 남색 아이콘·상단 `TEST` 배지) |
+
+### GitHub Actions에서 APK 자동 빌드 & 다운로드 (SDK 설치 불필요)
+
+`.github/workflows/build-apk.yml` 워크플로우가 브랜치 푸시 시 자동으로 APK를 빌드합니다.
+
+- `develop` 브랜치 푸시 → **`jokjebi-test-apk`** (`app-dev-debug.apk`) 자동 생성
+- `main` 브랜치 푸시 → **`jokjebi-prod-apk`** (`app-prod-debug.apk`) 자동 생성
+- GitHub 저장소의 **Actions → Build Android APK** 실행 결과 하단 **Artifacts**에서 바로 다운로드해 폰에 설치할 수 있습니다. (수동 실행 시 `dev` / `prod` / `both` 선택 가능)
+
+> **덮어쓰기 업데이트(데이터 유지)를 위한 1회 설정 (권장)**  
+> GitHub Actions는 매번 새 가상환경에서 실행되므로, 고정 서명 키를 등록하지 않으면 다음 빌드 APK를 기존 앱 위에 덮어쓰기 설치할 수 없습니다.  
+> 아래 명령으로 디버그 키스토어 1개를 만든 뒤, 출력된 Base64 문자열을 GitHub 저장소 **Settings → Secrets and variables → Actions → New repository secret**에 이름 `ANDROID_DEBUG_KEYSTORE_BASE64`로 등록해 두면 앞으로 모든 빌드에서 데이터 손실 없이 바로 업데이트됩니다.
+>
+> ```powershell
+> keytool -genkeypair -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+> [Convert]::ToBase64String([IO.File]::ReadAllBytes("debug.keystore")) | Set-Clipboard
+> ```
+
+### 로컬 PC에서 직접 빌드
 
 1. Android Studio에서 `jokjaebi` 프로젝트를 엽니다. SDK Manager에서 **Android 16 (API 36)**과 **Android SDK Build-Tools 35.0.0**을 설치합니다.
 2. 명령줄에서는 JDK 17 이상을 사용하고 `ANDROID_HOME`을 SDK 경로로 지정합니다.
