@@ -25,7 +25,8 @@
 
 - `develop` 브랜치 푸시 → **`jokjebi-test-apk`** (`족제비가계부_테스트_v<버전>.apk`) 자동 생성
 - `main` 브랜치 푸시 → **`jokjebi-prod-apk`** (`족제비가계부_실사용_v<버전>.apk`) 자동 생성
-- GitHub 저장소의 **Actions → Build Android APK** 실행 결과 하단 **Artifacts**에서 바로 다운로드해 폰에 설치할 수 있습니다. (수동 실행 시 `dev` / `prod` / `both` 선택 가능)
+- `v*` 릴리스 태그 푸시 → **GitHub Releases**에 태그 릴리즈 노트와 `족제비가계부_실사용_v<버전>.apk` 자동 첨부 (**Obtainium** 앱에 `https://github.com/wmfrjdna630/jokjaebi` 등록 시 버튼 1번으로 업데이트 가능)
+- GitHub 저장소의 **Actions → Build Android APK** 실행 결과 하단 **Artifacts** 또는 **Releases**에서 바로 다운로드해 폰에 설치할 수 있습니다. (수동 실행 시 `dev` / `prod` / `both` 선택 가능)
 
 > **덮어쓰기 업데이트(데이터 유지)를 위한 1회 설정 (권장)**  
 > GitHub Actions는 매번 새 가상환경에서 실행되므로, 고정 서명 키를 등록하지 않으면 다음 빌드 APK를 기존 앱 위에 덮어쓰기 설치할 수 없습니다.  
@@ -54,8 +55,8 @@
    ```
 
 4. 빌드가 끝나면 아래 경로에 결과물이 생성됩니다.
-   - **실사용 Android APK**: `app/build/outputs/apk/prod/debug/족제비가계부_실사용_v<버전>.apk` (현재 `v0.0.0`)
-   - **테스트용 Android APK**: `app/build/outputs/apk/dev/debug/족제비가계부_테스트_v<버전>.apk` (현재 `v0.0.0`)
+   - **실사용 Android APK**: `app/build/outputs/apk/prod/debug/족제비가계부_실사용_v<버전>.apk` (현재 `v0.1.0`)
+   - **테스트용 Android APK**: `app/build/outputs/apk/dev/debug/족제비가계부_테스트_v<버전>.apk` (현재 `v0.1.0`)
    - **Play Store 출시용 AAB**: `.\gradlew.bat :app:bundleProdRelease` → `app/build/outputs/bundle/prodRelease/app-prod-release.aab`
    - **단일 Web 파일 (테스트용)**: `app/build/outputs/web/족제비가계부.html` (`dist/족제비가계부.html`)
 

@@ -15,6 +15,30 @@
     },
   };
 
+  const HolidayShift = {
+    NONE: 'NONE',
+    PREV: 'PREV',
+    NEXT: 'NEXT',
+    label(mode) {
+      if (mode === 'PREV') return '직전 영업일로 이동';
+      if (mode === 'NEXT') return '다음 영업일로 이동';
+      return '이동 안 함';
+    },
+  };
+
+  function normalizeHolidayShift(ruleOrMode) {
+    if (typeof ruleOrMode === 'string') {
+      if (ruleOrMode === HolidayShift.PREV || ruleOrMode === HolidayShift.NEXT) return ruleOrMode;
+      return HolidayShift.NONE;
+    }
+    if (!ruleOrMode || typeof ruleOrMode !== 'object') return HolidayShift.NONE;
+    if (ruleOrMode.holidayShift === HolidayShift.PREV || ruleOrMode.holidayShift === HolidayShift.NEXT) {
+      return ruleOrMode.holidayShift;
+    }
+    if (ruleOrMode.holidayShift === HolidayShift.NONE) return HolidayShift.NONE;
+    return ruleOrMode.shiftHoliday ? HolidayShift.NEXT : HolidayShift.NONE;
+  }
+
   function defaultReminder() {
     return {
       enabled: true,
@@ -27,6 +51,34 @@
   }
 
   const WEEKDAYS_KO = ['일', '월', '화', '수', '목', '금', '토'];
+  // Official South Korean public holidays (2018-2027)
+  // Source: 우주항공청·한국천문연구원(KASI) 월력요항 / holidays-kr (https://holidays.hyunbin.page/basic.json, MIT License)
+  // BEGIN OFFICIAL_KR_HOLIDAYS
+  const KR_OFFICIAL_HOLIDAY_MIN_YEAR = 2018;
+  const KR_OFFICIAL_HOLIDAY_MAX_YEAR = 2027;
+  const KR_OFFICIAL_HOLIDAYS = new Set([
+    // 2018
+    '2018-01-01', '2018-02-15', '2018-02-16', '2018-02-17', '2018-03-01', '2018-05-05', '2018-05-07', '2018-05-22', '2018-06-06', '2018-06-13', '2018-08-15', '2018-09-23', '2018-09-24', '2018-09-25', '2018-09-26', '2018-10-03', '2018-10-09', '2018-12-25',
+    // 2019
+    '2019-01-01', '2019-02-04', '2019-02-05', '2019-02-06', '2019-03-01', '2019-05-05', '2019-05-06', '2019-05-12', '2019-06-06', '2019-08-15', '2019-09-12', '2019-09-13', '2019-09-14', '2019-10-03', '2019-10-09', '2019-12-25',
+    // 2020
+    '2020-01-01', '2020-01-24', '2020-01-25', '2020-01-26', '2020-01-27', '2020-03-01', '2020-04-15', '2020-04-30', '2020-05-05', '2020-06-06', '2020-08-15', '2020-08-17', '2020-09-30', '2020-10-01', '2020-10-02', '2020-10-03', '2020-10-09', '2020-12-25',
+    // 2021
+    '2021-01-01', '2021-02-11', '2021-02-12', '2021-02-13', '2021-03-01', '2021-05-05', '2021-05-19', '2021-06-06', '2021-08-15', '2021-08-16', '2021-09-20', '2021-09-21', '2021-09-22', '2021-10-03', '2021-10-04', '2021-10-09', '2021-10-11', '2021-12-25',
+    // 2022
+    '2022-01-01', '2022-01-31', '2022-02-01', '2022-02-02', '2022-03-01', '2022-03-09', '2022-05-05', '2022-05-08', '2022-06-01', '2022-06-06', '2022-08-15', '2022-09-09', '2022-09-10', '2022-09-11', '2022-09-12', '2022-10-03', '2022-10-09', '2022-10-10', '2022-12-25',
+    // 2023
+    '2023-01-01', '2023-01-21', '2023-01-22', '2023-01-23', '2023-01-24', '2023-03-01', '2023-05-05', '2023-05-27', '2023-05-29', '2023-06-06', '2023-08-15', '2023-09-28', '2023-09-29', '2023-09-30', '2023-10-02', '2023-10-03', '2023-10-09', '2023-12-25',
+    // 2024
+    '2024-01-01', '2024-02-09', '2024-02-10', '2024-02-11', '2024-02-12', '2024-03-01', '2024-04-10', '2024-05-05', '2024-05-06', '2024-05-15', '2024-06-06', '2024-08-15', '2024-09-16', '2024-09-17', '2024-09-18', '2024-10-01', '2024-10-03', '2024-10-09', '2024-12-25',
+    // 2025
+    '2025-01-01', '2025-01-27', '2025-01-28', '2025-01-29', '2025-01-30', '2025-03-01', '2025-03-03', '2025-05-05', '2025-05-06', '2025-06-03', '2025-06-06', '2025-08-15', '2025-10-03', '2025-10-05', '2025-10-06', '2025-10-07', '2025-10-08', '2025-10-09', '2025-12-25',
+    // 2026
+    '2026-01-01', '2026-02-16', '2026-02-17', '2026-02-18', '2026-03-01', '2026-03-02', '2026-05-01', '2026-05-05', '2026-05-24', '2026-05-25', '2026-06-03', '2026-06-06', '2026-07-17', '2026-08-15', '2026-08-17', '2026-09-24', '2026-09-25', '2026-09-26', '2026-10-03', '2026-10-05', '2026-10-09', '2026-12-25',
+    // 2027
+    '2027-01-01', '2027-02-06', '2027-02-07', '2027-02-08', '2027-02-09', '2027-03-01', '2027-05-01', '2027-05-03', '2027-05-05', '2027-05-13', '2027-06-06', '2027-07-17', '2027-07-19', '2027-08-15', '2027-08-16', '2027-09-14', '2027-09-15', '2027-09-16', '2027-10-03', '2027-10-04', '2027-10-09', '2027-10-11', '2027-12-25', '2027-12-27',
+  ]);
+  // END OFFICIAL_KR_HOLIDAYS
   const KR_FIXED_HOLIDAYS = new Set([
     '01-01',
     '03-01',
@@ -37,22 +89,10 @@
     '10-09',
     '12-25',
   ]);
-  const KR_SUBSTITUTE_SOLAR = new Set(['03-01', '05-05', '08-15', '10-03', '10-09', '12-25']);
-  // Lunar holidays (Seollal, Buddha's Birthday, Chuseok), substitute holidays, and statutory election days (2025-2030)
-  const KR_EXTRA_HOLIDAYS = new Set([
-    // 2025
-    '2025-01-27', '2025-01-28', '2025-01-29', '2025-01-30',
-    '2025-03-03', '2025-05-06', '2025-06-03',
-    '2025-10-05', '2025-10-06', '2025-10-07', '2025-10-08',
-    // 2026
-    '2026-02-16', '2026-02-17', '2026-02-18',
-    '2026-03-02', '2026-05-24', '2026-05-25', '2026-06-03',
-    '2026-08-17', '2026-09-24', '2026-09-25', '2026-09-26', '2026-10-05',
-    // 2027
-    '2027-02-06', '2027-02-07', '2027-02-08', '2027-02-09',
-    '2027-05-13', '2027-08-16',
-    '2027-09-14', '2027-09-15', '2027-09-16',
-    '2027-10-04', '2027-10-11', '2027-12-27',
+  const KR_FIXED_HOLIDAYS_SINCE_2026 = new Set(['05-01', '07-17']);
+  const KR_SUBSTITUTE_SOLAR = new Set(['03-01', '05-01', '05-05', '07-17', '08-15', '10-03', '10-09', '12-25']);
+  // Projected lunar holidays & substitute holidays for years beyond the official published range (2028-2030)
+  const KR_FUTURE_EXTRA_HOLIDAYS = new Set([
     // 2028
     '2028-01-26', '2028-01-27', '2028-01-28',
     '2028-04-12', '2028-05-02',
@@ -134,6 +174,7 @@
 
   function nextYearMonth(ym) {
     const { y, m } = parseYearMonth(ym);
+    if (y === 9999 && m === 12) return ym;
     return m === 12 ? formatYearMonth(y + 1, 1) : formatYearMonth(y, m + 1);
   }
 
@@ -155,11 +196,15 @@
   function isHoliday(iso) {
     const dow = dayOfWeek(iso);
     if (dow === 0 || dow === 6) return true;
+    const year = Number(iso.slice(0, 4));
+    if (year >= KR_OFFICIAL_HOLIDAY_MIN_YEAR && year <= KR_OFFICIAL_HOLIDAY_MAX_YEAR) {
+      return KR_OFFICIAL_HOLIDAYS.has(iso);
+    }
     const mmdd = iso.slice(5);
     if (KR_FIXED_HOLIDAYS.has(mmdd)) return true;
-    if (KR_EXTRA_HOLIDAYS.has(iso)) return true;
-    const year = Number(iso.slice(0, 4));
-    if (year > 2030 && dow === 1) {
+    if (year >= 2026 && KR_FIXED_HOLIDAYS_SINCE_2026.has(mmdd)) return true;
+    if (KR_FUTURE_EXTRA_HOLIDAYS.has(iso)) return true;
+    if (year > KR_OFFICIAL_HOLIDAY_MAX_YEAR && dow === 1) {
       const sunMmdd = addDays(iso, -1).slice(5);
       const satMmdd = addDays(iso, -2).slice(5);
       if (KR_SUBSTITUTE_SOLAR.has(sunMmdd) || KR_SUBSTITUTE_SOLAR.has(satMmdd)) return true;
@@ -176,11 +221,27 @@
     return cur;
   }
 
+  function prevBusinessDay(iso) {
+    let cur = iso;
+    for (let guard = 0; guard < 31 && isHoliday(cur); guard++) {
+      if (cur <= FIRST_DATE) break;
+      cur = addDays(cur, -1);
+    }
+    return cur;
+  }
+
   function effectiveDueDate(rule, ym) {
     const due = `${ym}-${pad2(Math.min(rule.day, daysInMonth(ym)))}`;
-    const shift = rule.kind === Kind.EXPENSE && Boolean(rule.shiftHoliday);
-    const date = shift ? nextBusinessDay(due) : due;
-    return { due, date, shifted: date > due };
+    const mode = normalizeHolidayShift(rule);
+    let date = due;
+    if (mode === HolidayShift.NEXT) date = nextBusinessDay(due);
+    else if (mode === HolidayShift.PREV) date = prevBusinessDay(due);
+    return {
+      due,
+      date,
+      shifted: date !== due,
+      direction: date > due ? HolidayShift.NEXT : date < due ? HolidayShift.PREV : HolidayShift.NONE,
+    };
   }
 
   function daysInMonth(ym) {
@@ -309,7 +370,7 @@
       if (key) booked.add(key);
     }
 
-    const finalMonth = yearMonthFromDate(through);
+    const finalMonth = nextYearMonth(yearMonthFromDate(through));
     const additions = [];
     let ym = prevYearMonth(yearMonthFromDate(from));
     while (true) {
@@ -645,30 +706,34 @@
     };
   }
 
-  function saveRule(ledger, rule, makesAllowance, today, applyToCurrent) {
+  function saveRule(ledger, rule, makesAllowance, today, applyToCurrent, targetPeriodId) {
     const exists = ledger.rules.some((r) => r.id === rule.id);
     const isExpense = rule.kind === Kind.EXPENSE;
+    const isAllowanceRule = Boolean(makesAllowance && rule.kind === Kind.INCOME);
+    const holidayShift = isAllowanceRule ? HolidayShift.NONE : normalizeHolidayShift(rule);
     const normalized = {
       ...rule,
       variable: Boolean(rule.variable),
-      shiftHoliday: isExpense ? Boolean(rule.shiftHoliday) : false,
+      holidayShift,
+      shiftHoliday: holidayShift === HolidayShift.NEXT,
       notify: isExpense ? (rule.notify === undefined ? true : Boolean(rule.notify)) : false,
     };
     const updated = exists
       ? ledger.rules.map((r) => (r.id === normalized.id ? normalized : r))
       : ledger.rules.concat([normalized]);
     let picked = ledger.allowanceId;
-    if (makesAllowance && normalized.kind === Kind.INCOME) picked = normalized.id;
+    if (isAllowanceRule) picked = normalized.id;
     else if (ledger.allowanceId === normalized.id) picked = null;
 
     let result = { ...ledger, rules: updated, allowanceId: picked };
-    const current = latestPeriod(result);
+    const current = (targetPeriodId ? result.periods.find((p) => p.id === targetPeriodId) : null) || latestPeriod(result);
     if (!current) return result;
+    const otherPeriods = result.periods.filter((p) => p.id !== current.id);
 
     if (!exists) {
-      if (makesAllowance) return result;
+      if (isAllowanceRule) return result;
       const from = maxDate(current.start, today);
-      const additions = seed({ ...current, rules: [normalized] }, from, current.end, ledger.periods.slice(0, -1));
+      const additions = seed({ ...current, rules: [normalized] }, from, current.end, otherPeriods);
       return replacePeriod(result, {
         ...current,
         entries: additions.entries,
@@ -681,6 +746,10 @@
       const updatedPeriodRules = current.rules.some((r) => r.id === normalized.id)
         ? current.rules.map((r) => (r.id === normalized.id ? normalized : r))
         : current.rules.concat([normalized]);
+      let nextAllowanceId = current.allowanceId;
+      if (isAllowanceRule) nextAllowanceId = normalized.id;
+      else if (current.allowanceId === normalized.id) nextAllowanceId = null;
+
       const updatedEntries = [];
       for (const e of current.entries) {
         if (e.ruleId !== normalized.id || (e.date <= today && !e.unconfirmed)) {
@@ -689,21 +758,25 @@
         }
         let nextDate = e.date;
         let nextDue = e.due;
-        let droppedByShift = false;
-        if (e.due != null && normalized.id !== current.allowanceId) {
-          const ym = yearMonthFromDate(e.due);
-          const oldAuto = oldRule ? effectiveDueDate(oldRule, ym) : { due: e.due, date: e.due };
-          const newAuto = effectiveDueDate(normalized, ym);
-          if (e.date === oldAuto.date || e.date === e.due) {
-            if (newAuto.date >= current.start && newAuto.date <= current.end) {
-              nextDate = newAuto.date;
-              nextDue = newAuto.due;
-            } else if (newAuto.date > current.end && normalized.shiftHoliday) {
-              droppedByShift = true;
+        let dropped = false;
+        if (e.due != null) {
+          if (normalized.id === nextAllowanceId) {
+            dropped = true;
+          } else {
+            const ym = yearMonthFromDate(e.due);
+            const oldAuto = oldRule ? effectiveDueDate(oldRule, ym) : { due: e.due, date: e.due };
+            const newAuto = effectiveDueDate(normalized, ym);
+            if (e.date === oldAuto.date || e.date === e.due) {
+              if (newAuto.date >= current.start && newAuto.date <= current.end) {
+                nextDate = newAuto.date;
+                nextDue = newAuto.due;
+              } else {
+                dropped = true;
+              }
             }
           }
         }
-        if (!droppedByShift) {
+        if (!dropped) {
           updatedEntries.push({
             ...e,
             name: normalized.name,
@@ -719,11 +792,12 @@
       let nextCurrent = {
         ...current,
         rules: updatedPeriodRules,
+        allowanceId: nextAllowanceId,
         entries: updatedEntries,
       };
-      if (normalized.id !== current.allowanceId) {
+      if (normalized.id !== nextAllowanceId) {
         const from = maxDate(nextCurrent.start, today);
-        const seeded = seed({ ...nextCurrent, rules: [normalized] }, from, nextCurrent.end, ledger.periods.slice(0, -1));
+        const seeded = seed({ ...nextCurrent, rules: [normalized] }, from, nextCurrent.end, otherPeriods);
         nextCurrent = { ...nextCurrent, entries: seeded.entries };
       }
       result = replacePeriod(result, nextCurrent);
@@ -731,13 +805,28 @@
     return result;
   }
 
-  function deleteRule(ledger, ruleId) {
+  function deleteRule(ledger, ruleId, opts) {
     if (!ledger.rules.some((r) => r.id === ruleId)) throw new Error('고정비 일정을 찾지 못했어요.');
-    return {
+    const { periodId = null, deleteEntries = false } = opts || {};
+    let result = {
       ...ledger,
       rules: ledger.rules.filter((r) => r.id !== ruleId),
       allowanceId: ledger.allowanceId === ruleId ? null : ledger.allowanceId,
     };
+    const target = (periodId ? result.periods.find((p) => p.id === periodId) : null) || latestPeriod(result);
+    if (target) {
+      const nextPeriod = {
+        ...target,
+        rules: target.rules.filter((r) => r.id !== ruleId),
+        allowanceId: target.allowanceId === ruleId ? null : target.allowanceId,
+        entries: deleteEntries ? target.entries.filter((e) => e.ruleId !== ruleId) : target.entries,
+        skippedOccurrences: deleteEntries
+          ? (target.skippedOccurrences || []).filter((k) => !k.startsWith(`${ruleId}|`))
+          : target.skippedOccurrences || [],
+      };
+      result = replacePeriod(result, nextPeriod);
+    }
+    return result;
   }
 
   function saveEntry(ledger, period, entry, today, prepay) {
@@ -806,12 +895,21 @@
     );
   }
 
-  function isHolidayShiftedEntry(ledger, period, entry) {
-    if (!entry || entry.kind !== Kind.EXPENSE || !entry.ruleId || !entry.due) return false;
-    if (entry.date <= entry.due || !isHoliday(entry.due)) return false;
-    if (entry.date !== nextBusinessDay(entry.due)) return false;
+  function holidayShiftDirection(ledger, period, entry) {
+    if (!entry || !entry.ruleId || !entry.due || !isHoliday(entry.due)) return HolidayShift.NONE;
     const rule = findRuleForEntry(ledger, period, entry.ruleId);
-    return rule ? Boolean(rule.shiftHoliday) : true;
+    const mode = rule ? normalizeHolidayShift(rule) : null;
+    if (entry.date > entry.due && entry.date === nextBusinessDay(entry.due)) {
+      if (mode === null || mode === HolidayShift.NEXT) return HolidayShift.NEXT;
+    }
+    if (entry.date < entry.due && entry.date === prevBusinessDay(entry.due)) {
+      if (mode === null || mode === HolidayShift.PREV) return HolidayShift.PREV;
+    }
+    return HolidayShift.NONE;
+  }
+
+  function isHolidayShiftedEntry(ledger, period, entry) {
+    return holidayShiftDirection(ledger, period, entry) !== HolidayShift.NONE;
   }
 
   function bizDayLabel(iso) {
@@ -841,8 +939,8 @@
         const rule = findRuleForEntry(ledger, period, entry.ruleId);
         if (rule && rule.notify === false) continue;
 
-        const shifted = isHolidayShiftedEntry(ledger, period, entry);
-        if (shifted) {
+        const shiftDir = holidayShiftDirection(ledger, period, entry);
+        if (shiftDir === HolidayShift.NEXT) {
           const due = entry.due;
           const dueDay = parseDateParts(due).d;
           const bizDate = entry.date;
@@ -889,6 +987,38 @@
               text,
             });
           }
+        } else if (shiftDir === HolidayShift.PREV) {
+          const due = entry.due;
+          const dueDay = parseDateParts(due).d;
+          const bizDate = entry.date;
+          const bizLabel = bizDayLabel(bizDate);
+
+          if (rem.dayBefore && targetDate === addDays(bizDate, -1)) {
+            const amtText = entry.unconfirmed ? `예상 ${money(entry.amount)}` : money(entry.amount);
+            items.push({
+              key: `shift-prev-before-${entry.id}`,
+              periodId: period.id,
+              date: bizDate,
+              focusDate: bizDate,
+              kind: 'SHIFT_PREV_BEFORE',
+              unconfirmed: false,
+              text: `${dueDay}일 ${entry.name}(${amtText}) 예정일이 휴일이라 내일 직전 영업일(${bizLabel})에 출금될 예정이에요.`,
+            });
+          }
+          if (rem.sameDay && targetDate === bizDate) {
+            const text = entry.unconfirmed
+              ? `오늘(직전 영업일) 당겨진 ${entry.name} 결제일이에요. 실제 지출 금액을 입력해 주세요.`
+              : `오늘(직전 영업일) 당겨진 ${entry.name}으로 ${money(entry.amount)} 지출이 있을 예정이에요.`;
+            items.push({
+              key: `shift-prev-biz-${entry.id}`,
+              periodId: period.id,
+              date: bizDate,
+              focusDate: bizDate,
+              kind: 'SHIFT_PREV_BIZ',
+              unconfirmed: Boolean(entry.unconfirmed),
+              text,
+            });
+          }
         } else {
           if (rem.sameDay && entry.date === targetDate) {
             const d = parseDateParts(entry.date).d;
@@ -929,7 +1059,7 @@
         for (const rule of latest.rules) {
           if (rule.id === latest.allowanceId || rule.kind !== Kind.EXPENSE) continue;
           const liveRule = ledger.rules.find((r) => r.id === rule.id) || rule;
-          if (liveRule.kind !== Kind.EXPENSE || !liveRule.shiftHoliday || liveRule.notify === false) continue;
+          if (liveRule.kind !== Kind.EXPENSE || normalizeHolidayShift(liveRule) !== HolidayShift.NEXT || liveRule.notify === false) continue;
           const due = `${ym}-${pad2(Math.min(liveRule.day, daysInMonth(ym)))}`;
           if (due < latest.start || due > latest.end || !isHoliday(due)) continue;
           const bizDate = nextBusinessDay(due);
@@ -985,6 +1115,8 @@
     LAST_DATE,
     REMINDER_TIME_VERSION,
     Kind,
+    HolidayShift,
+    normalizeHolidayShift,
     defaultReminder,
     parseDateParts,
     formatDate,
@@ -1001,6 +1133,7 @@
     weekdayShort,
     isHoliday,
     nextBusinessDay,
+    prevBusinessDay,
     effectiveDueDate,
     daysInMonth,
     addMonthsToDate,
@@ -1029,6 +1162,7 @@
     saveEntry,
     deleteEntry,
     updateReminder,
+    holidayShiftDirection,
     isHolidayShiftedEntry,
     collectNotifications,
     initialDayIndex,

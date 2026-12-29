@@ -66,12 +66,16 @@ private fun ReminderSettings.asJson() = JSONObject()
     .put("sameDay", sameDay)
     .put("defaultHourVersion", defaultHourVersion)
 
-private fun Rule.asJson() = JSONObject()
-    .put("id", id).put("name", name).put("kind", kind.name)
-    .put("day", day).put("amount", amount).put("account", account)
-    .put("variable", variable)
-    .put("shiftHoliday", if (kind == Kind.EXPENSE) shiftHoliday else false)
-    .put("notify", if (kind == Kind.EXPENSE) notify else false)
+private fun Rule.asJson(): JSONObject {
+    val shift = effectiveHolidayShift
+    return JSONObject()
+        .put("id", id).put("name", name).put("kind", kind.name)
+        .put("day", day).put("amount", amount).put("account", account)
+        .put("variable", variable)
+        .put("holidayShift", shift.name)
+        .put("shiftHoliday", shift == HolidayShift.NEXT)
+        .put("notify", if (kind == Kind.EXPENSE) notify else false)
+}
 
 private fun Entry.asJson() = JSONObject()
     .put("id", id).put("name", name).put("kind", kind.name)
@@ -143,12 +147,20 @@ private fun decodePeriod(value: JSONObject): Period {
 private fun decodeRule(value: JSONObject): Rule {
     val kind = Kind.valueOf(value.text("kind"))
     val isExpense = kind == Kind.EXPENSE
+    val rawShift = value.optional("holidayShift")
+    val holidayShift = when (rawShift) {
+        "NONE" -> HolidayShift.NONE
+        "PREV" -> HolidayShift.PREV
+        "NEXT" -> HolidayShift.NEXT
+        else -> if (value.optBoolean("shiftHoliday", false)) HolidayShift.NEXT else HolidayShift.NONE
+    }
     return Rule(
         value.text("id"), value.text("name"), kind,
         Math.toIntExact(value.integer("day")), value.integer("amount"), value.text("account"),
         value.optBoolean("variable", false),
-        if (isExpense) value.optBoolean("shiftHoliday", false) else false,
+        holidayShift == HolidayShift.NEXT,
         if (isExpense) value.optBoolean("notify", true) else false,
+        holidayShift,
     )
 }
 

@@ -14,26 +14,42 @@ internal const val REMINDER_TIME_VERSION = 2
 internal val FIRST_DATE: LocalDate = LocalDate.of(1900, 1, 1)
 internal val LAST_DATE: LocalDate = LocalDate.of(9999, 12, 31)
 
+// Official South Korean public holidays (2018-2027)
+// Source: 우주항공청·한국천문연구원(KASI) 월력요항 / holidays-kr (https://holidays.hyunbin.page/basic.json, MIT License)
+// BEGIN OFFICIAL_KR_HOLIDAYS
+private const val KR_OFFICIAL_HOLIDAY_MIN_YEAR = 2018
+private const val KR_OFFICIAL_HOLIDAY_MAX_YEAR = 2027
+private val KR_OFFICIAL_HOLIDAYS = setOf(
+    // 2018
+    "2018-01-01", "2018-02-15", "2018-02-16", "2018-02-17", "2018-03-01", "2018-05-05", "2018-05-07", "2018-05-22", "2018-06-06", "2018-06-13", "2018-08-15", "2018-09-23", "2018-09-24", "2018-09-25", "2018-09-26", "2018-10-03", "2018-10-09", "2018-12-25",
+    // 2019
+    "2019-01-01", "2019-02-04", "2019-02-05", "2019-02-06", "2019-03-01", "2019-05-05", "2019-05-06", "2019-05-12", "2019-06-06", "2019-08-15", "2019-09-12", "2019-09-13", "2019-09-14", "2019-10-03", "2019-10-09", "2019-12-25",
+    // 2020
+    "2020-01-01", "2020-01-24", "2020-01-25", "2020-01-26", "2020-01-27", "2020-03-01", "2020-04-15", "2020-04-30", "2020-05-05", "2020-06-06", "2020-08-15", "2020-08-17", "2020-09-30", "2020-10-01", "2020-10-02", "2020-10-03", "2020-10-09", "2020-12-25",
+    // 2021
+    "2021-01-01", "2021-02-11", "2021-02-12", "2021-02-13", "2021-03-01", "2021-05-05", "2021-05-19", "2021-06-06", "2021-08-15", "2021-08-16", "2021-09-20", "2021-09-21", "2021-09-22", "2021-10-03", "2021-10-04", "2021-10-09", "2021-10-11", "2021-12-25",
+    // 2022
+    "2022-01-01", "2022-01-31", "2022-02-01", "2022-02-02", "2022-03-01", "2022-03-09", "2022-05-05", "2022-05-08", "2022-06-01", "2022-06-06", "2022-08-15", "2022-09-09", "2022-09-10", "2022-09-11", "2022-09-12", "2022-10-03", "2022-10-09", "2022-10-10", "2022-12-25",
+    // 2023
+    "2023-01-01", "2023-01-21", "2023-01-22", "2023-01-23", "2023-01-24", "2023-03-01", "2023-05-05", "2023-05-27", "2023-05-29", "2023-06-06", "2023-08-15", "2023-09-28", "2023-09-29", "2023-09-30", "2023-10-02", "2023-10-03", "2023-10-09", "2023-12-25",
+    // 2024
+    "2024-01-01", "2024-02-09", "2024-02-10", "2024-02-11", "2024-02-12", "2024-03-01", "2024-04-10", "2024-05-05", "2024-05-06", "2024-05-15", "2024-06-06", "2024-08-15", "2024-09-16", "2024-09-17", "2024-09-18", "2024-10-01", "2024-10-03", "2024-10-09", "2024-12-25",
+    // 2025
+    "2025-01-01", "2025-01-27", "2025-01-28", "2025-01-29", "2025-01-30", "2025-03-01", "2025-03-03", "2025-05-05", "2025-05-06", "2025-06-03", "2025-06-06", "2025-08-15", "2025-10-03", "2025-10-05", "2025-10-06", "2025-10-07", "2025-10-08", "2025-10-09", "2025-12-25",
+    // 2026
+    "2026-01-01", "2026-02-16", "2026-02-17", "2026-02-18", "2026-03-01", "2026-03-02", "2026-05-01", "2026-05-05", "2026-05-24", "2026-05-25", "2026-06-03", "2026-06-06", "2026-07-17", "2026-08-15", "2026-08-17", "2026-09-24", "2026-09-25", "2026-09-26", "2026-10-03", "2026-10-05", "2026-10-09", "2026-12-25",
+    // 2027
+    "2027-01-01", "2027-02-06", "2027-02-07", "2027-02-08", "2027-02-09", "2027-03-01", "2027-05-01", "2027-05-03", "2027-05-05", "2027-05-13", "2027-06-06", "2027-07-17", "2027-07-19", "2027-08-15", "2027-08-16", "2027-09-14", "2027-09-15", "2027-09-16", "2027-10-03", "2027-10-04", "2027-10-09", "2027-10-11", "2027-12-25", "2027-12-27",
+)
+// END OFFICIAL_KR_HOLIDAYS
 private val KR_FIXED_HOLIDAYS = setOf(
     "01-01", "03-01", "05-05", "06-06", "08-15", "10-03", "10-09", "12-25",
 )
+private val KR_FIXED_HOLIDAYS_SINCE_2026 = setOf("05-01", "07-17")
 private val KR_SUBSTITUTE_SOLAR = setOf(
-    "03-01", "05-05", "08-15", "10-03", "10-09", "12-25",
+    "03-01", "05-01", "05-05", "07-17", "08-15", "10-03", "10-09", "12-25",
 )
-private val KR_EXTRA_HOLIDAYS = setOf(
-    // 2025
-    "2025-01-27", "2025-01-28", "2025-01-29", "2025-01-30",
-    "2025-03-03", "2025-05-06", "2025-06-03",
-    "2025-10-05", "2025-10-06", "2025-10-07", "2025-10-08",
-    // 2026
-    "2026-02-16", "2026-02-17", "2026-02-18",
-    "2026-03-02", "2026-05-24", "2026-05-25", "2026-06-03",
-    "2026-08-17", "2026-09-24", "2026-09-25", "2026-09-26", "2026-10-05",
-    // 2027
-    "2027-02-06", "2027-02-07", "2027-02-08", "2027-02-09",
-    "2027-05-13", "2027-08-16",
-    "2027-09-14", "2027-09-15", "2027-09-16",
-    "2027-10-04", "2027-10-11", "2027-12-27",
+private val KR_FUTURE_EXTRA_HOLIDAYS = setOf(
     // 2028
     "2028-01-26", "2028-01-27", "2028-01-28",
     "2028-04-12", "2028-05-02",
@@ -51,9 +67,14 @@ private val KR_EXTRA_HOLIDAYS = setOf(
 internal fun isHoliday(date: LocalDate): Boolean {
     if (date.dayOfWeek == DayOfWeek.SATURDAY || date.dayOfWeek == DayOfWeek.SUNDAY) return true
     val iso = date.toString()
-    if (iso.substring(5) in KR_FIXED_HOLIDAYS) return true
-    if (iso in KR_EXTRA_HOLIDAYS) return true
-    if (date.year > 2030 && date.dayOfWeek == DayOfWeek.MONDAY) {
+    if (date.year in KR_OFFICIAL_HOLIDAY_MIN_YEAR..KR_OFFICIAL_HOLIDAY_MAX_YEAR) {
+        return iso in KR_OFFICIAL_HOLIDAYS
+    }
+    val mmdd = iso.substring(5)
+    if (mmdd in KR_FIXED_HOLIDAYS) return true
+    if (date.year >= 2026 && mmdd in KR_FIXED_HOLIDAYS_SINCE_2026) return true
+    if (iso in KR_FUTURE_EXTRA_HOLIDAYS) return true
+    if (date.year > KR_OFFICIAL_HOLIDAY_MAX_YEAR && date.dayOfWeek == DayOfWeek.MONDAY) {
         val sunMmdd = date.minusDays(1).toString().substring(5)
         val satMmdd = date.minusDays(2).toString().substring(5)
         if (sunMmdd in KR_SUBSTITUTE_SOLAR || satMmdd in KR_SUBSTITUTE_SOLAR) return true
@@ -71,6 +92,16 @@ internal fun nextBusinessDay(date: LocalDate): LocalDate {
     return cur
 }
 
+internal fun prevBusinessDay(date: LocalDate): LocalDate {
+    var cur = date
+    var guard = 0
+    while (guard < 31 && isHoliday(cur) && cur > FIRST_DATE) {
+        cur = cur.minusDays(1)
+        guard++
+    }
+    return cur
+}
+
 internal fun weekdayShort(date: LocalDate): String = when (date.dayOfWeek) {
     DayOfWeek.SUNDAY -> "일"
     DayOfWeek.MONDAY -> "월"
@@ -83,9 +114,17 @@ internal fun weekdayShort(date: LocalDate): String = when (date.dayOfWeek) {
 
 internal fun bizDayLabel(date: LocalDate): String = "${date.monthValue}/${date.dayOfMonth}(${weekdayShort(date)})"
 
+internal enum class HolidayShift {
+    NONE, PREV, NEXT
+}
+
 internal fun effectiveDueDate(rule: Rule, month: YearMonth): Pair<LocalDate, LocalDate> {
     val due = month.atDay(minOf(rule.day, month.lengthOfMonth()))
-    val date = if (rule.kind == Kind.EXPENSE && rule.shiftHoliday) nextBusinessDay(due) else due
+    val date = when (rule.effectiveHolidayShift) {
+        HolidayShift.NEXT -> nextBusinessDay(due)
+        HolidayShift.PREV -> prevBusinessDay(due)
+        HolidayShift.NONE -> due
+    }
     return due to date
 }
 
@@ -112,7 +151,11 @@ internal data class Rule(
     val variable: Boolean = false,
     val shiftHoliday: Boolean = false,
     val notify: Boolean = kind == Kind.EXPENSE,
-)
+    val holidayShift: HolidayShift = if (shiftHoliday) HolidayShift.NEXT else HolidayShift.NONE,
+) {
+    val effectiveHolidayShift: HolidayShift
+        get() = if (holidayShift != HolidayShift.NONE) holidayShift else if (shiftHoliday) HolidayShift.NEXT else HolidayShift.NONE
+}
 
 internal data class ScheduledNotification(
     val notifIdKey: String,
@@ -306,25 +349,35 @@ internal data class Ledger(
         return previous.copy(end = through, entries = previous.entries.filter { it.date <= through }, extensionDays = 0)
     }
 
-    fun saveRule(rule: Rule, makesAllowance: Boolean, today: LocalDate, applyToCurrent: Boolean = false): Ledger {
+    fun saveRule(
+        rule: Rule,
+        makesAllowance: Boolean,
+        today: LocalDate,
+        applyToCurrent: Boolean = false,
+        targetPeriodId: String? = null,
+    ): Ledger {
         val isExpense = rule.kind == Kind.EXPENSE
+        val isAllowanceRule = makesAllowance && rule.kind == Kind.INCOME
+        val resolvedShift = if (isAllowanceRule) HolidayShift.NONE else rule.effectiveHolidayShift
         val normalized = rule.copy(
-            shiftHoliday = if (isExpense) rule.shiftHoliday else false,
+            holidayShift = resolvedShift,
+            shiftHoliday = resolvedShift == HolidayShift.NEXT,
             notify = if (isExpense) rule.notify else false,
         )
         val exists = rules.any { it.id == normalized.id }
         val updated = if (exists) rules.map { if (it.id == normalized.id) normalized else it } else rules + normalized
         val picked = when {
-            makesAllowance && normalized.kind == Kind.INCOME -> normalized.id
+            isAllowanceRule -> normalized.id
             allowanceId == normalized.id -> null
             else -> allowanceId
         }
         val result = copy(rules = updated, allowanceId = picked)
-        val current = latest ?: return result
+        val current = (targetPeriodId?.let { tid -> result.periods.firstOrNull { it.id == tid } }) ?: result.latest ?: return result
+        val otherPeriods = result.periods.filterNot { it.id == current.id }
         if (!exists) {
-            if (makesAllowance) return result
+            if (isAllowanceRule) return result
             val from = maxOf(current.start, today)
-            val additions = seed(current.copy(rules = listOf(normalized)), from, current.end, periods.dropLast(1))
+            val additions = seed(current.copy(rules = listOf(normalized)), from, current.end, otherPeriods)
             return result.replace(current.copy(entries = additions.entries, rules = current.rules + normalized))
         }
         if (!applyToCurrent) return result
@@ -334,6 +387,11 @@ internal data class Ledger(
         } else {
             current.rules + normalized
         }
+        val nextAllowanceId = when {
+            isAllowanceRule -> normalized.id
+            current.allowanceId == normalized.id -> null
+            else -> current.allowanceId
+        }
         val updatedEntries = buildList {
             for (e in current.entries) {
                 if (e.ruleId != normalized.id || (e.date <= today && !e.unconfirmed)) {
@@ -342,21 +400,25 @@ internal data class Ledger(
                 }
                 var nextDate = e.date
                 var nextDue = e.due
-                var droppedByShift = false
-                if (e.due != null && normalized.id != current.allowanceId) {
-                    val ym = YearMonth.from(e.due)
-                    val (_, oldAutoDate) = if (oldRule != null) effectiveDueDate(oldRule, ym) else (e.due to e.due)
-                    val (newAutoDue, newAutoDate) = effectiveDueDate(normalized, ym)
-                    if (e.date == oldAutoDate || e.date == e.due) {
-                        if (newAutoDate in current.start..current.end) {
-                            nextDate = newAutoDate
-                            nextDue = newAutoDue
-                        } else if (newAutoDate > current.end && normalized.shiftHoliday) {
-                            droppedByShift = true
+                var dropped = false
+                if (e.due != null) {
+                    if (normalized.id == nextAllowanceId) {
+                        dropped = true
+                    } else {
+                        val ym = YearMonth.from(e.due)
+                        val (_, oldAutoDate) = if (oldRule != null) effectiveDueDate(oldRule, ym) else (e.due to e.due)
+                        val (newAutoDue, newAutoDate) = effectiveDueDate(normalized, ym)
+                        if (e.date == oldAutoDate || e.date == e.due) {
+                            if (newAutoDate in current.start..current.end) {
+                                nextDate = newAutoDate
+                                nextDue = newAutoDue
+                            } else {
+                                dropped = true
+                            }
                         }
                     }
                 }
-                if (!droppedByShift) {
+                if (!dropped) {
                     add(e.copy(
                         name = normalized.name,
                         kind = normalized.kind,
@@ -369,21 +431,38 @@ internal data class Ledger(
                 }
             }
         }
-        var nextCurrent = current.copy(rules = updatedPeriodRules, entries = updatedEntries)
-        if (normalized.id != current.allowanceId) {
+        var nextCurrent = current.copy(
+            rules = updatedPeriodRules,
+            allowanceId = nextAllowanceId,
+            entries = updatedEntries,
+        )
+        if (normalized.id != nextAllowanceId) {
             val from = maxOf(nextCurrent.start, today)
-            val seeded = seed(nextCurrent.copy(rules = listOf(normalized)), from, nextCurrent.end, periods.dropLast(1))
+            val seeded = seed(nextCurrent.copy(rules = listOf(normalized)), from, nextCurrent.end, otherPeriods)
             nextCurrent = nextCurrent.copy(entries = seeded.entries)
         }
         return result.replace(nextCurrent)
     }
 
-    fun deleteRule(ruleId: String): Ledger {
+    fun deleteRule(ruleId: String, periodId: String? = null, deleteEntries: Boolean = false): Ledger {
         require(rules.any { it.id == ruleId }) { "고정비 일정을 찾지 못했어요." }
-        return copy(
+        var result = copy(
             rules = rules.filterNot { it.id == ruleId },
             allowanceId = if (allowanceId == ruleId) null else allowanceId,
         )
+        val target = (periodId?.let { pid -> result.periods.firstOrNull { it.id == pid } }) ?: result.latest
+        if (target != null) {
+            val nextPeriod = target.copy(
+                rules = target.rules.filterNot { it.id == ruleId },
+                allowanceId = if (target.allowanceId == ruleId) null else target.allowanceId,
+                entries = if (deleteEntries) target.entries.filterNot { it.ruleId == ruleId } else target.entries,
+                skippedOccurrences = if (deleteEntries) {
+                    target.skippedOccurrences.filterNot { it.startsWith("$ruleId|") }
+                } else target.skippedOccurrences,
+            )
+            result = result.replace(nextPeriod)
+        }
+        return result
     }
 
     fun saveEntry(period: Period, entry: Entry, today: LocalDate, prepay: Boolean = false): Ledger {
@@ -458,13 +537,22 @@ internal data class Ledger(
         return rules.firstOrNull { it.id == ruleId } ?: period.rules.firstOrNull { it.id == ruleId }
     }
 
-    fun isHolidayShiftedEntry(period: Period, entry: Entry): Boolean {
-        if (entry.kind != Kind.EXPENSE || entry.ruleId == null || entry.due == null) return false
-        if (entry.date <= entry.due || !isHoliday(entry.due)) return false
-        if (entry.date != nextBusinessDay(entry.due)) return false
+    fun holidayShiftDirection(period: Period, entry: Entry): HolidayShift {
+        val due = entry.due ?: return HolidayShift.NONE
+        if (entry.ruleId == null || !isHoliday(due)) return HolidayShift.NONE
         val rule = findRuleForEntry(period, entry.ruleId)
-        return rule?.shiftHoliday ?: true
+        val mode = rule?.effectiveHolidayShift
+        if (entry.date > due && entry.date == nextBusinessDay(due)) {
+            if (mode == null || mode == HolidayShift.NEXT) return HolidayShift.NEXT
+        }
+        if (entry.date < due && entry.date == prevBusinessDay(due)) {
+            if (mode == null || mode == HolidayShift.PREV) return HolidayShift.PREV
+        }
+        return HolidayShift.NONE
     }
+
+    fun isHolidayShiftedEntry(period: Period, entry: Entry): Boolean =
+        holidayShiftDirection(period, entry) != HolidayShift.NONE
 
     private fun bookedOccurrenceKeys(): Set<String> = buildSet {
         for (p in periods) {
@@ -484,16 +572,23 @@ internal data class Ledger(
                     if (entry.kind != Kind.EXPENSE || entry.ruleId == null) continue
                     val rule = findRuleForEntry(period, entry.ruleId)
                     if (rule != null && !rule.notify) continue
-                    if (isHolidayShiftedEntry(period, entry)) {
-                        val due = entry.due!!
-                        if (reminder.dayBefore) add(due.minusDays(1))
-                        if (reminder.sameDay) {
-                            add(due)
-                            add(entry.date)
+                    when (holidayShiftDirection(period, entry)) {
+                        HolidayShift.NEXT -> {
+                            val due = entry.due!!
+                            if (reminder.dayBefore) add(due.minusDays(1))
+                            if (reminder.sameDay) {
+                                add(due)
+                                add(entry.date)
+                            }
                         }
-                    } else {
-                        if (reminder.dayBefore) add(entry.date.minusDays(1))
-                        if (reminder.sameDay) add(entry.date)
+                        HolidayShift.PREV -> {
+                            if (reminder.dayBefore) add(entry.date.minusDays(1))
+                            if (reminder.sameDay) add(entry.date)
+                        }
+                        HolidayShift.NONE -> {
+                            if (reminder.dayBefore) add(entry.date.minusDays(1))
+                            if (reminder.sameDay) add(entry.date)
+                        }
                     }
                 }
             }
@@ -503,7 +598,7 @@ internal data class Ledger(
                 for (rule in current.rules) {
                     if (rule.id == current.allowanceId || rule.kind != Kind.EXPENSE) continue
                     val liveRule = rules.firstOrNull { it.id == rule.id } ?: rule
-                    if (liveRule.kind != Kind.EXPENSE || !liveRule.shiftHoliday || !liveRule.notify) continue
+                    if (liveRule.kind != Kind.EXPENSE || liveRule.effectiveHolidayShift != HolidayShift.NEXT || !liveRule.notify) continue
                     val due = month.atDay(minOf(liveRule.day, month.lengthOfMonth()))
                     if (due !in current.start..current.end || !isHoliday(due)) continue
                     val bizDate = nextBusinessDay(due)
@@ -526,51 +621,76 @@ internal data class Ledger(
                     if (entry.kind != Kind.EXPENSE || entry.ruleId == null) continue
                     val rule = findRuleForEntry(period, entry.ruleId)
                     if (rule != null && !rule.notify) continue
-                    if (isHolidayShiftedEntry(period, entry)) {
-                        val due = entry.due!!
-                        val dueDay = due.dayOfMonth
-                        val bizDate = entry.date
-                        val bizLabel = bizDayLabel(bizDate)
-                        if (reminder.dayBefore && triggerDate == due.minusDays(1)) {
-                            val amtText = if (entry.unconfirmed) "예상 ${formatWon(entry.amount)}" else formatWon(entry.amount)
-                            add(ScheduledNotification(
-                                "${entry.id}:shift-before",
-                                "내일은 ${dueDay}일 ${entry.name}(${amtText}) 예정일이지만, 휴일이라 다음 영업일(${bizLabel})에 출금될 예정이에요.",
-                                triggerDate,
-                            ))
-                        }
-                        if (reminder.sameDay && triggerDate == due) {
-                            val text = if (entry.unconfirmed) {
-                                "오늘은 ${dueDay}일(휴일) ${entry.name} 예정일이지만, 휴일이라 다음 영업일(${bizLabel})에 출금될 예정이에요."
-                            } else {
-                                "오늘은 ${dueDay}일(휴일) ${entry.name} 예정일이지만, 휴일이라 다음 영업일(${bizLabel})에 ${formatWon(entry.amount)}이 출금될 예정이에요."
+                    when (holidayShiftDirection(period, entry)) {
+                        HolidayShift.NEXT -> {
+                            val due = entry.due!!
+                            val dueDay = due.dayOfMonth
+                            val bizDate = entry.date
+                            val bizLabel = bizDayLabel(bizDate)
+                            if (reminder.dayBefore && triggerDate == due.minusDays(1)) {
+                                val amtText = if (entry.unconfirmed) "예상 ${formatWon(entry.amount)}" else formatWon(entry.amount)
+                                add(ScheduledNotification(
+                                    "${entry.id}:shift-before",
+                                    "내일은 ${dueDay}일 ${entry.name}(${amtText}) 예정일이지만, 휴일이라 다음 영업일(${bizLabel})에 출금될 예정이에요.",
+                                    triggerDate,
+                                ))
                             }
-                            add(ScheduledNotification("${entry.id}:shift-due", text, triggerDate))
-                        }
-                        if (reminder.sameDay && triggerDate == bizDate) {
-                            val text = if (entry.unconfirmed) {
-                                "오늘(영업일) 이연된 ${entry.name} 결제일이에요. 실제 지출 금액을 입력해 주세요."
-                            } else {
-                                "오늘(영업일) 이연된 ${entry.name}으로 ${formatWon(entry.amount)} 지출이 있을 예정이에요."
+                            if (reminder.sameDay && triggerDate == due) {
+                                val text = if (entry.unconfirmed) {
+                                    "오늘은 ${dueDay}일(휴일) ${entry.name} 예정일이지만, 휴일이라 다음 영업일(${bizLabel})에 출금될 예정이에요."
+                                } else {
+                                    "오늘은 ${dueDay}일(휴일) ${entry.name} 예정일이지만, 휴일이라 다음 영업일(${bizLabel})에 ${formatWon(entry.amount)}이 출금될 예정이에요."
+                                }
+                                add(ScheduledNotification("${entry.id}:shift-due", text, triggerDate))
                             }
-                            add(ScheduledNotification("${entry.id}:shift-biz", text, triggerDate))
-                        }
-                    } else {
-                        if (reminder.sameDay && entry.date == triggerDate) {
-                            val day = entry.date.dayOfMonth
-                            val text = if (entry.unconfirmed) {
-                                "오늘은 ${day}일 ${entry.name} 결제일이에요. 실제 지출 금액을 입력해 주세요."
-                            } else {
-                                "오늘은 ${day}일 ${entry.name}으로 ${formatWon(entry.amount)} 지출이 있을 예정이에요."
+                            if (reminder.sameDay && triggerDate == bizDate) {
+                                val text = if (entry.unconfirmed) {
+                                    "오늘(영업일) 이연된 ${entry.name} 결제일이에요. 실제 지출 금액을 입력해 주세요."
+                                } else {
+                                    "오늘(영업일) 이연된 ${entry.name}으로 ${formatWon(entry.amount)} 지출이 있을 예정이에요."
+                                }
+                                add(ScheduledNotification("${entry.id}:shift-biz", text, triggerDate))
                             }
-                            add(ScheduledNotification(entry.id, text, triggerDate))
-                        } else if (reminder.dayBefore && entry.date == tomorrow) {
-                            val day = entry.date.dayOfMonth
-                            add(ScheduledNotification(
-                                "${entry.id}:before",
-                                "내일은 ${day}일 ${entry.name}으로 ${formatWon(entry.amount)} 지출이 있을 예정이에요.",
-                                triggerDate,
-                            ))
+                        }
+                        HolidayShift.PREV -> {
+                            val due = entry.due!!
+                            val dueDay = due.dayOfMonth
+                            val bizDate = entry.date
+                            val bizLabel = bizDayLabel(bizDate)
+                            if (reminder.dayBefore && triggerDate == bizDate.minusDays(1)) {
+                                val amtText = if (entry.unconfirmed) "예상 ${formatWon(entry.amount)}" else formatWon(entry.amount)
+                                add(ScheduledNotification(
+                                    "${entry.id}:shift-prev-before",
+                                    "${dueDay}일 ${entry.name}(${amtText}) 예정일이 휴일이라 내일 직전 영업일(${bizLabel})에 출금될 예정이에요.",
+                                    triggerDate,
+                                ))
+                            }
+                            if (reminder.sameDay && triggerDate == bizDate) {
+                                val text = if (entry.unconfirmed) {
+                                    "오늘(직전 영업일) 당겨진 ${entry.name} 결제일이에요. 실제 지출 금액을 입력해 주세요."
+                                } else {
+                                    "오늘(직전 영업일) 당겨진 ${entry.name}으로 ${formatWon(entry.amount)} 지출이 있을 예정이에요."
+                                }
+                                add(ScheduledNotification("${entry.id}:shift-prev-biz", text, triggerDate))
+                            }
+                        }
+                        HolidayShift.NONE -> {
+                            if (reminder.sameDay && entry.date == triggerDate) {
+                                val day = entry.date.dayOfMonth
+                                val text = if (entry.unconfirmed) {
+                                    "오늘은 ${day}일 ${entry.name} 결제일이에요. 실제 지출 금액을 입력해 주세요."
+                                } else {
+                                    "오늘은 ${day}일 ${entry.name}으로 ${formatWon(entry.amount)} 지출이 있을 예정이에요."
+                                }
+                                add(ScheduledNotification(entry.id, text, triggerDate))
+                            } else if (reminder.dayBefore && entry.date == tomorrow) {
+                                val day = entry.date.dayOfMonth
+                                add(ScheduledNotification(
+                                    "${entry.id}:before",
+                                    "내일은 ${day}일 ${entry.name}으로 ${formatWon(entry.amount)} 지출이 있을 예정이에요.",
+                                    triggerDate,
+                                ))
+                            }
                         }
                     }
                 }
@@ -581,7 +701,7 @@ internal data class Ledger(
                 for (rule in current.rules) {
                     if (rule.id == current.allowanceId || rule.kind != Kind.EXPENSE) continue
                     val liveRule = rules.firstOrNull { it.id == rule.id } ?: rule
-                    if (liveRule.kind != Kind.EXPENSE || !liveRule.shiftHoliday || !liveRule.notify) continue
+                    if (liveRule.kind != Kind.EXPENSE || liveRule.effectiveHolidayShift != HolidayShift.NEXT || !liveRule.notify) continue
                     val due = month.atDay(minOf(liveRule.day, month.lengthOfMonth()))
                     if (due !in current.start..current.end || !isHoliday(due)) continue
                     val bizDate = nextBusinessDay(due)
@@ -633,7 +753,7 @@ private fun seed(period: Period, from: LocalDate, through: LocalDate, history: L
         e.occurrence?.let { (r, ym) -> booked.add("$r|$ym") }
     }
     val startMonth = YearMonth.from(from).let { if (it.year == 1900 && it.monthValue == 1) it else it.minusMonths(1) }
-    val finalMonth = YearMonth.from(through)
+    val finalMonth = YearMonth.from(through).let { if (it.year == 9999 && it.monthValue == 12) it else it.plusMonths(1) }
     val additions = buildList {
         for (month in generateSequence(startMonth) { if (it < finalMonth) it.plusMonths(1) else null }) {
             for (rule in period.rules) {
