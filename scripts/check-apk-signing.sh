@@ -45,12 +45,17 @@ verify_apk() {
     -mindepth 3 -maxdepth 3 -type f -path '*/lib/apksigner.jar' | sort -V | tail -n 1)
   [[ -n "$apksigner" ]] || fail 'apksigner was not found. Install Android SDK Build-Tools.'
 
-  if ! certs=$(java -jar "$apksigner" verify --print-certs "$1"); then
+  if ! certs=$(java -jar "$apksigner" verify --verbose --print-certs "$1" 2>&1); then
+    printf '%s\n' "$certs" >&2
     fail 'APK signature verification failed.'
   fi
-  digest=$(awk '/^Signer #[0-9]+ certificate SHA-256 digest: / {print tolower($NF)}' <<< "$certs")
+  digest=$(printf '%s\n' "$certs" \
+    | tr -d '\r' \
+    | awk '/^Signer .*certificate SHA-256 digest:[[:space:]]*/ {v=$NF; gsub(/:/, "", v); print tolower(v)}')
   if [[ "$digest" != "$expected_sha256" ]]; then
-    fail "APK must have exactly one signer with SHA-256 $expected_sha256. Found: ${digest:-none}."
+    printf 'apksigner=%s\n%s\n' "$apksigner" "$certs" >&2
+    summary=$(printf '%s' "$certs" | tr '\r\n' ' ' | cut -c1-240)
+    fail "APK must have exactly one signer with SHA-256 $expected_sha256. Found: ${digest:-none}. Tool: $apksigner. Output: $summary"
   fi
 
   printf '%s\n' "$digest"
