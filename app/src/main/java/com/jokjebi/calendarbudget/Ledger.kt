@@ -353,7 +353,7 @@ internal data class Ledger(
         rule: Rule,
         makesAllowance: Boolean,
         today: LocalDate,
-        applyToCurrent: Boolean = false,
+        applyToCurrent: Boolean? = null,
         targetPeriodId: String? = null,
     ): Ledger {
         val isExpense = rule.kind == Kind.EXPENSE
@@ -365,6 +365,7 @@ internal data class Ledger(
             notify = if (isExpense) rule.notify else false,
         )
         val exists = rules.any { it.id == normalized.id }
+        val shouldApply = applyToCurrent ?: !exists
         val updated = if (exists) rules.map { if (it.id == normalized.id) normalized else it } else rules + normalized
         val picked = when {
             isAllowanceRule -> normalized.id
@@ -372,29 +373,64 @@ internal data class Ledger(
             else -> allowanceId
         }
         val result = copy(rules = updated, allowanceId = picked)
+        if (!shouldApply) return result
         val current = (targetPeriodId?.let { tid -> result.periods.firstOrNull { it.id == tid } }) ?: result.latest ?: return result
         val otherPeriods = result.periods.filterNot { it.id == current.id }
-        if (!exists) {
-            if (isAllowanceRule) return result
-            val from = maxOf(current.start, today)
-            val additions = seed(current.copy(rules = listOf(normalized)), from, current.end, otherPeriods)
-            return result.replace(current.copy(entries = additions.entries, rules = current.rules + normalized))
-        }
-        if (!applyToCurrent) return result
+
         val oldRule = current.rules.firstOrNull { it.id == normalized.id } ?: rules.firstOrNull { it.id == normalized.id }
         val updatedPeriodRules = if (current.rules.any { it.id == normalized.id }) {
             current.rules.map { if (it.id == normalized.id) normalized else it }
         } else {
             current.rules + normalized
         }
+        val wasPeriodAllowance = current.allowanceId == normalized.id
         val nextAllowanceId = when {
             isAllowanceRule -> normalized.id
-            current.allowanceId == normalized.id -> null
+            wasPeriodAllowance -> null
             else -> current.allowanceId
         }
+        var hasStartAllowance = false
         val updatedEntries = buildList {
             for (e in current.entries) {
-                if (e.ruleId != normalized.id || (e.date <= today && !e.unconfirmed)) {
+                if (e.ruleId != normalized.id) {
+                    add(e)
+                    continue
+                }
+                val isStartAllowance = e.date == current.start && e.due == null
+                if (normalized.id == nextAllowanceId) {
+                    if (isStartAllowance) {
+                        hasStartAllowance = true
+                        add(e.copy(
+                            name = normalized.name,
+                            kind = normalized.kind,
+                            amount = normalized.amount,
+                            account = normalized.account,
+                            unconfirmed = normalized.variable,
+                        ))
+                        continue
+                    }
+                    if (e.due != null) {
+                        continue
+                    }
+                    if (e.date <= today && !e.unconfirmed) {
+                        add(e)
+                        continue
+                    }
+                    add(e.copy(
+                        name = normalized.name,
+                        kind = normalized.kind,
+                        amount = normalized.amount,
+                        account = normalized.account,
+                        unconfirmed = normalized.variable,
+                    ))
+                    continue
+                }
+
+                if (wasPeriodAllowance && isStartAllowance) {
+                    continue
+                }
+
+                if (e.date <= today && !e.unconfirmed) {
                     add(e)
                     continue
                 }
@@ -402,19 +438,15 @@ internal data class Ledger(
                 var nextDue = e.due
                 var dropped = false
                 if (e.due != null) {
-                    if (normalized.id == nextAllowanceId) {
-                        dropped = true
-                    } else {
-                        val ym = YearMonth.from(e.due)
-                        val (_, oldAutoDate) = if (oldRule != null) effectiveDueDate(oldRule, ym) else (e.due to e.due)
-                        val (newAutoDue, newAutoDate) = effectiveDueDate(normalized, ym)
-                        if (e.date == oldAutoDate || e.date == e.due) {
-                            if (newAutoDate in current.start..current.end) {
-                                nextDate = newAutoDate
-                                nextDue = newAutoDue
-                            } else {
-                                dropped = true
-                            }
+                    val ym = YearMonth.from(e.due)
+                    val (_, oldAutoDate) = if (oldRule != null) effectiveDueDate(oldRule, ym) else (e.due to e.due)
+                    val (newAutoDue, newAutoDate) = effectiveDueDate(normalized, ym)
+                    if (e.date == oldAutoDate || e.date == e.due) {
+                        if (newAutoDate in current.start..current.end) {
+                            nextDate = newAutoDate
+                            nextDue = newAutoDue
+                        } else {
+                            dropped = true
                         }
                     }
                 }
@@ -429,6 +461,20 @@ internal data class Ledger(
                         unconfirmed = normalized.variable,
                     ))
                 }
+            }
+            if (normalized.id == nextAllowanceId && !hasStartAllowance) {
+                add(Entry(
+                    id = newId(),
+                    name = normalized.name,
+                    kind = normalized.kind,
+                    amount = normalized.amount,
+                    date = current.start,
+                    account = normalized.account,
+                    ruleId = normalized.id,
+                    due = null,
+                    memo = "",
+                    unconfirmed = normalized.variable,
+                ))
             }
         }
         var nextCurrent = current.copy(

@@ -708,6 +708,7 @@
 
   function saveRule(ledger, rule, makesAllowance, today, applyToCurrent, targetPeriodId) {
     const exists = ledger.rules.some((r) => r.id === rule.id);
+    const shouldApply = applyToCurrent === undefined || applyToCurrent === null ? !exists : Boolean(applyToCurrent);
     const isExpense = rule.kind === Kind.EXPENSE;
     const isAllowanceRule = Boolean(makesAllowance && rule.kind === Kind.INCOME);
     const holidayShift = isAllowanceRule ? HolidayShift.NONE : normalizeHolidayShift(rule);
@@ -725,84 +726,125 @@
     if (isAllowanceRule) picked = normalized.id;
     else if (ledger.allowanceId === normalized.id) picked = null;
 
-    let result = { ...ledger, rules: updated, allowanceId: picked };
+    const result = { ...ledger, rules: updated, allowanceId: picked };
+    if (!shouldApply) return result;
     const current = (targetPeriodId ? result.periods.find((p) => p.id === targetPeriodId) : null) || latestPeriod(result);
     if (!current) return result;
     const otherPeriods = result.periods.filter((p) => p.id !== current.id);
 
-    if (!exists) {
-      if (isAllowanceRule) return result;
-      const from = maxDate(current.start, today);
-      const additions = seed({ ...current, rules: [normalized] }, from, current.end, otherPeriods);
-      return replacePeriod(result, {
-        ...current,
-        entries: additions.entries,
-        rules: current.rules.concat([normalized]),
-      });
-    }
+    const oldRule = current.rules.find((r) => r.id === normalized.id) || ledger.rules.find((r) => r.id === normalized.id) || null;
+    const updatedPeriodRules = current.rules.some((r) => r.id === normalized.id)
+      ? current.rules.map((r) => (r.id === normalized.id ? normalized : r))
+      : current.rules.concat([normalized]);
+    const wasPeriodAllowance = current.allowanceId === normalized.id;
+    let nextAllowanceId = current.allowanceId;
+    if (isAllowanceRule) nextAllowanceId = normalized.id;
+    else if (wasPeriodAllowance) nextAllowanceId = null;
 
-    if (applyToCurrent) {
-      const oldRule = current.rules.find((r) => r.id === normalized.id) || ledger.rules.find((r) => r.id === normalized.id) || null;
-      const updatedPeriodRules = current.rules.some((r) => r.id === normalized.id)
-        ? current.rules.map((r) => (r.id === normalized.id ? normalized : r))
-        : current.rules.concat([normalized]);
-      let nextAllowanceId = current.allowanceId;
-      if (isAllowanceRule) nextAllowanceId = normalized.id;
-      else if (current.allowanceId === normalized.id) nextAllowanceId = null;
-
-      const updatedEntries = [];
-      for (const e of current.entries) {
-        if (e.ruleId !== normalized.id || (e.date <= today && !e.unconfirmed)) {
-          updatedEntries.push(e);
-          continue;
-        }
-        let nextDate = e.date;
-        let nextDue = e.due;
-        let dropped = false;
-        if (e.due != null) {
-          if (normalized.id === nextAllowanceId) {
-            dropped = true;
-          } else {
-            const ym = yearMonthFromDate(e.due);
-            const oldAuto = oldRule ? effectiveDueDate(oldRule, ym) : { due: e.due, date: e.due };
-            const newAuto = effectiveDueDate(normalized, ym);
-            if (e.date === oldAuto.date || e.date === e.due) {
-              if (newAuto.date >= current.start && newAuto.date <= current.end) {
-                nextDate = newAuto.date;
-                nextDue = newAuto.due;
-              } else {
-                dropped = true;
-              }
-            }
-          }
-        }
-        if (!dropped) {
+    let hasStartAllowance = false;
+    const updatedEntries = [];
+    for (const e of current.entries) {
+      if (e.ruleId !== normalized.id) {
+        updatedEntries.push(e);
+        continue;
+      }
+      const isStartAllowance = e.date === current.start && e.due == null;
+      if (normalized.id === nextAllowanceId) {
+        if (isStartAllowance) {
+          hasStartAllowance = true;
           updatedEntries.push({
             ...e,
             name: normalized.name,
             kind: normalized.kind,
             amount: normalized.amount,
             account: normalized.account || '',
-            date: nextDate,
-            due: nextDue,
             unconfirmed: Boolean(normalized.variable),
           });
+          continue;
+        }
+        if (e.due != null) {
+          continue;
+        }
+        if (e.date <= today && !e.unconfirmed) {
+          updatedEntries.push(e);
+          continue;
+        }
+        updatedEntries.push({
+          ...e,
+          name: normalized.name,
+          kind: normalized.kind,
+          amount: normalized.amount,
+          account: normalized.account || '',
+          unconfirmed: Boolean(normalized.variable),
+        });
+        continue;
+      }
+
+      if (wasPeriodAllowance && isStartAllowance) {
+        continue;
+      }
+
+      if (e.date <= today && !e.unconfirmed) {
+        updatedEntries.push(e);
+        continue;
+      }
+      let nextDate = e.date;
+      let nextDue = e.due;
+      let dropped = false;
+      if (e.due != null) {
+        const ym = yearMonthFromDate(e.due);
+        const oldAuto = oldRule ? effectiveDueDate(oldRule, ym) : { due: e.due, date: e.due };
+        const newAuto = effectiveDueDate(normalized, ym);
+        if (e.date === oldAuto.date || e.date === e.due) {
+          if (newAuto.date >= current.start && newAuto.date <= current.end) {
+            nextDate = newAuto.date;
+            nextDue = newAuto.due;
+          } else {
+            dropped = true;
+          }
         }
       }
-      let nextCurrent = {
-        ...current,
-        rules: updatedPeriodRules,
-        allowanceId: nextAllowanceId,
-        entries: updatedEntries,
-      };
-      if (normalized.id !== nextAllowanceId) {
-        const from = maxDate(nextCurrent.start, today);
-        const seeded = seed({ ...nextCurrent, rules: [normalized] }, from, nextCurrent.end, otherPeriods);
-        nextCurrent = { ...nextCurrent, entries: seeded.entries };
+      if (!dropped) {
+        updatedEntries.push({
+          ...e,
+          name: normalized.name,
+          kind: normalized.kind,
+          amount: normalized.amount,
+          account: normalized.account || '',
+          date: nextDate,
+          due: nextDue,
+          unconfirmed: Boolean(normalized.variable),
+        });
       }
-      result = replacePeriod(result, nextCurrent);
     }
-    return result;
+
+    if (normalized.id === nextAllowanceId && !hasStartAllowance) {
+      updatedEntries.push({
+        id: newId(),
+        name: normalized.name,
+        kind: normalized.kind,
+        amount: normalized.amount,
+        date: current.start,
+        account: normalized.account || '',
+        ruleId: normalized.id,
+        due: null,
+        memo: '',
+        unconfirmed: Boolean(normalized.variable),
+      });
+    }
+
+    let nextCurrent = {
+      ...current,
+      rules: updatedPeriodRules,
+      allowanceId: nextAllowanceId,
+      entries: updatedEntries,
+    };
+    if (normalized.id !== nextAllowanceId) {
+      const from = maxDate(nextCurrent.start, today);
+      const seeded = seed({ ...nextCurrent, rules: [normalized] }, from, nextCurrent.end, otherPeriods);
+      nextCurrent = { ...nextCurrent, entries: seeded.entries };
+    }
+    return replacePeriod(result, nextCurrent);
   }
 
   function deleteRule(ledger, ruleId, opts) {

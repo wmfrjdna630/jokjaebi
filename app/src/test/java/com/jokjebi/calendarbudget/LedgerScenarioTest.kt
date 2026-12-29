@@ -366,5 +366,88 @@ class LedgerScenarioTest {
         assertEquals(ledger.periods[0].entries.size, roundTripped.periods[0].entries.size)
     }
 
+    @Test
+    fun appliesAllowanceRuleToExistingPeriodOnCreateEditAndToggle() {
+        val today = date("2027-01-10")
+        val janStart = date("2027-01-01")
+
+        // 1) Create January period first, then add salary with makesAllowance = true (default applyToCurrent = true)
+        var ledger = Ledger()
+            .startPeriod(YearMonth.of(2027, 1), "1월 생활비", janStart, 0L, today)
+        val jan = checkNotNull(ledger.latest)
+        val salary = Rule("salary", "월급", Kind.INCOME, 25, 3_000_000L, "국민은행")
+        ledger = ledger.saveRule(salary, makesAllowance = true, today = today, targetPeriodId = jan.id)
+
+        val janAfterCreate = ledger.periods.single()
+        assertEquals(salary.id, janAfterCreate.allowanceId)
+        assertTrue(janAfterCreate.rules.any { it.id == salary.id })
+        val createdEntry = janAfterCreate.entries.single { it.ruleId == salary.id }
+        assertEquals(janStart, createdEntry.date)
+        assertEquals(null, createdEntry.due)
+        assertEquals(3_000_000L, createdEntry.amount)
+        assertEquals(3_000_000L, ledger.totals(janAfterCreate, today).income)
+
+        // 2) Editing allowance salary amount updates the start-date entry even though janStart <= today
+        ledger = ledger.saveRule(
+            salary.copy(amount = 3_200_000L, name = "1월 월급"),
+            makesAllowance = true,
+            today = today,
+            applyToCurrent = true,
+            targetPeriodId = jan.id,
+        )
+        val janAfterEdit = ledger.periods.single()
+        val editedEntry = janAfterEdit.entries.single { it.ruleId == salary.id }
+        assertEquals(3_200_000L, editedEntry.amount)
+        assertEquals("1월 월급", editedEntry.name)
+        assertEquals(3_200_000L, ledger.totals(janAfterEdit, today).income)
+
+        // 3) Switching allowance OFF moves salary from start-date to scheduled day (25th) without double counting
+        ledger = ledger.saveRule(
+            salary.copy(day = 25, amount = 3_200_000L),
+            makesAllowance = false,
+            today = today,
+            applyToCurrent = true,
+            targetPeriodId = jan.id,
+        )
+        val janAfterUncheck = ledger.periods.single()
+        assertEquals(null, janAfterUncheck.allowanceId)
+        val scheduledEntry = janAfterUncheck.entries.single { it.ruleId == salary.id }
+        assertEquals(date("2027-01-25"), scheduledEntry.date)
+        assertEquals(date("2027-01-25"), scheduledEntry.due)
+
+        // 4) Switching an existing normal fixed income back ON to allowance drops the 25th seeded entry and adds start-date entry
+        ledger = ledger.saveRule(
+            salary.copy(amount = 3_500_000L),
+            makesAllowance = true,
+            today = today,
+            applyToCurrent = true,
+            targetPeriodId = jan.id,
+        )
+        val janAfterRecheck = ledger.periods.single()
+        assertEquals(salary.id, janAfterRecheck.allowanceId)
+        val recheckedEntry = janAfterRecheck.entries.single { it.ruleId == salary.id }
+        assertEquals(janStart, recheckedEntry.date)
+        assertEquals(null, recheckedEntry.due)
+        assertEquals(3_500_000L, recheckedEntry.amount)
+
+        // 5) Creating a new allowance rule with applyToCurrent = false leaves existing period untouched
+        val bonus = Rule("bonus", "용돈", Kind.INCOME, 15, 500_000L, "하나은행")
+        ledger = ledger.saveRule(
+            bonus,
+            makesAllowance = true,
+            today = today,
+            applyToCurrent = false,
+            targetPeriodId = jan.id,
+        )
+        assertEquals(bonus.id, ledger.allowanceId)
+        assertEquals(salary.id, ledger.periods.single().allowanceId)
+        assertTrue(ledger.periods.single().entries.none { it.ruleId == bonus.id })
+
+        // 6) Backup round-trip & validation pass cleanly
+        val roundTripped = decodeBackup(JSONObject(encodeBackup(ledger)))
+        assertEquals(ledger.periods.single().entries.size, roundTripped.periods.single().entries.size)
+        assertEquals(salary.id, roundTripped.periods.single().allowanceId)
+    }
+
     private fun date(value: String) = LocalDate.parse(value)
 }
