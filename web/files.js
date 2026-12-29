@@ -18,17 +18,21 @@
           sameDay: Boolean(rem.sameDay),
           defaultHourVersion: rem.defaultHourVersion ?? L.REMINDER_TIME_VERSION,
         },
-        rules: ledger.rules.map((r) => ({
-          id: r.id,
-          name: r.name,
-          kind: r.kind,
-          day: r.day,
-          amount: r.amount,
-          account: r.account || '',
-          variable: Boolean(r.variable),
-          shiftHoliday: r.kind === 'EXPENSE' ? Boolean(r.shiftHoliday) : false,
-          notify: r.kind === 'EXPENSE' ? (r.notify === undefined ? true : Boolean(r.notify)) : false,
-        })),
+        rules: ledger.rules.map((r) => {
+          const holidayShift = L.normalizeHolidayShift(r);
+          return {
+            id: r.id,
+            name: r.name,
+            kind: r.kind,
+            day: r.day,
+            amount: r.amount,
+            account: r.account || '',
+            variable: Boolean(r.variable),
+            holidayShift,
+            shiftHoliday: holidayShift === L.HolidayShift.NEXT,
+            notify: r.kind === 'EXPENSE' ? (r.notify === undefined ? true : Boolean(r.notify)) : false,
+          };
+        }),
         periods: ledger.periods.map((p) => ({
           id: p.id,
           month: p.month,
@@ -48,17 +52,21 @@
             memo: e.memo || '',
             unconfirmed: Boolean(e.unconfirmed),
           })),
-          rules: p.rules.map((r) => ({
-            id: r.id,
-            name: r.name,
-            kind: r.kind,
-            day: r.day,
-            amount: r.amount,
-            account: r.account || '',
-            variable: Boolean(r.variable),
-            shiftHoliday: r.kind === 'EXPENSE' ? Boolean(r.shiftHoliday) : false,
-            notify: r.kind === 'EXPENSE' ? (r.notify === undefined ? true : Boolean(r.notify)) : false,
-          })),
+          rules: p.rules.map((r) => {
+            const holidayShift = L.normalizeHolidayShift(r);
+            return {
+              id: r.id,
+              name: r.name,
+              kind: r.kind,
+              day: r.day,
+              amount: r.amount,
+              account: r.account || '',
+              variable: Boolean(r.variable),
+              holidayShift,
+              shiftHoliday: holidayShift === L.HolidayShift.NEXT,
+              notify: r.kind === 'EXPENSE' ? (r.notify === undefined ? true : Boolean(r.notify)) : false,
+            };
+          }),
           allowanceId: p.allowanceId ?? null,
           extensionDays: p.extensionDays || 0,
           skippedOccurrences: p.skippedOccurrences || [],
@@ -123,6 +131,13 @@
   function decodeRule(value) {
     const kind = reqKind(reqString(value, 'kind'));
     const isExpense = kind === 'EXPENSE';
+    const rawShift = optString(value, 'holidayShift');
+    let holidayShift;
+    if (rawShift === L.HolidayShift.NONE || rawShift === L.HolidayShift.PREV || rawShift === L.HolidayShift.NEXT) {
+      holidayShift = rawShift;
+    } else {
+      holidayShift = Boolean(value.shiftHoliday) ? L.HolidayShift.NEXT : L.HolidayShift.NONE;
+    }
     return {
       id: reqString(value, 'id'),
       name: reqString(value, 'name'),
@@ -131,7 +146,8 @@
       amount: reqInt(value, 'amount'),
       account: reqString(value, 'account'),
       variable: Boolean(value.variable),
-      shiftHoliday: isExpense ? Boolean(value.shiftHoliday) : false,
+      holidayShift,
+      shiftHoliday: holidayShift === L.HolidayShift.NEXT,
       notify: isExpense ? (value.notify === undefined ? true : Boolean(value.notify)) : false,
     };
   }
@@ -227,6 +243,7 @@
         amount: reqInt(r, 'amount'),
         account: accounts.get(reqString(r, 'account')) || '',
         variable: false,
+        holidayShift: L.HolidayShift.NONE,
         shiftHoliday: false,
         notify: kind === 'EXPENSE',
       };

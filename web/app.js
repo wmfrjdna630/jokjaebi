@@ -219,6 +219,16 @@
     render();
   }
 
+  function getSyncTargetPeriod() {
+    if (state.selected) {
+      const selected = state.ledger.periods.find((p) => p.id === state.selected);
+      if (selected) return selected;
+    }
+    const today = L.seoulToday();
+    const ongoing = state.ledger.periods.find((p) => today >= p.start && today <= p.end);
+    return ongoing || L.latestPeriod(state.ledger);
+  }
+
   function focusDateInCalendar(dateIso) {
     state.expanded = dateIso;
     state.activeEntryId = null;
@@ -816,11 +826,19 @@
         subNodes.push(document.createTextNode(typeText));
       }
 
-      if (L.isHolidayShiftedEntry(state.ledger, period, entry)) {
+      const shiftDir = L.holidayShiftDirection(state.ledger, period, entry);
+      if (shiftDir === L.HolidayShift.NEXT) {
         subNodes.push(
           el('span', {
             className: 'badge badge-slate',
-            text: `${L.shortDate(entry.due)} 예정 · 영업일 이연`,
+            text: `${L.shortDate(entry.due)} 예정 · 다음 영업일`,
+          })
+        );
+      } else if (shiftDir === L.HolidayShift.PREV) {
+        subNodes.push(
+          el('span', {
+            className: 'badge badge-slate',
+            text: `${L.shortDate(entry.due)} 예정 · 직전 영업일`,
           })
         );
       }
@@ -1093,14 +1111,21 @@
           rule.id === state.ledger.allowanceId ? '관리 월 시작일 자동 반영' : `매월 ${rule.day}일`;
         const meta = [L.Kind.label(rule.kind), schedule, rule.account].filter(Boolean).join(' · ');
         const isExpense = rule.kind === L.Kind.EXPENSE;
+        const holidayShift = L.normalizeHolidayShift(rule);
+        const shiftBadgeText =
+          holidayShift === L.HolidayShift.PREV
+            ? '휴일→직전 영업일'
+            : holidayShift === L.HolidayShift.NEXT
+              ? '휴일→다음 영업일'
+              : null;
         rulesPanel.appendChild(
           el('div', { className: 'rule-row' }, [
             el('div', { className: 'rule-info' }, [
               el('div', { className: 'rule-name' }, [
                 document.createTextNode(rule.name),
                 rule.variable ? el('span', { className: 'badge badge-amber', text: '미확정' }) : null,
-                isExpense && rule.shiftHoliday
-                  ? el('span', { className: 'badge badge-slate', text: '휴일→영업일' })
+                shiftBadgeText && rule.id !== state.ledger.allowanceId
+                  ? el('span', { className: 'badge badge-slate', text: shiftBadgeText })
                   : null,
                 isExpense && rule.notify === false
                   ? el('span', { className: 'badge badge-muted', text: '알림 꺼짐' })
@@ -2031,8 +2056,16 @@
 
   function openRuleDialog(rule) {
     const today = L.seoulToday();
+    const targetPeriod = getSyncTargetPeriod();
     let kind = rule ? rule.kind : L.Kind.EXPENSE;
     let day = rule ? rule.day : L.parseDateParts(today).d;
+    let holidayShift = rule ? L.normalizeHolidayShift(rule) : L.HolidayShift.NONE;
+
+    const HOLIDAY_SHIFT_OPTIONS = [
+      { value: L.HolidayShift.NONE, label: '이동 안 함 (예정일 그대로)' },
+      { value: L.HolidayShift.PREV, label: '직전 영업일로 이동 (월급 등)' },
+      { value: L.HolidayShift.NEXT, label: '다음 영업일로 이동 (카드·공과금 등)' },
+    ];
 
     const nameInput = el('input', {
       type: 'text',
@@ -2051,7 +2084,7 @@
       ]),
       el('div', {
         className: 'field-hint',
-        text: '월급날·용돈날처럼 관리 월 시작일에 맞춰 자동으로 들어오게 할 수입만 체크하세요. 매달 고정된 날짜에 들어오는 수입은 체크하지 않아도 돼요.',
+        text: '관리 월 시작일에 맞춰 자동으로 들어오게 할 수입만 체크하세요. 매달 정해진 날짜(예: 25일 월급 · 휴일 시 직전 영업일)에 들어오는 수입은 체크하지 않고 아래에서 휴일 이동을 선택하세요.',
       }),
     ]);
 
@@ -2075,9 +2108,41 @@
         }),
     });
 
+    const holidayShiftBtn = el('button', {
+      type: 'button',
+      className: 'btn choice-btn',
+      text: L.HolidayShift.label(holidayShift),
+      onClick: () => {
+        const curIdx = HOLIDAY_SHIFT_OPTIONS.findIndex((o) => o.value === holidayShift);
+        openOptionPicker(
+          '주말·공휴일 처리',
+          HOLIDAY_SHIFT_OPTIONS.map((o) => o.label),
+          curIdx >= 0 ? curIdx : 0,
+          null,
+          (idx) => {
+            if (idx >= 0 && HOLIDAY_SHIFT_OPTIONS[idx]) {
+              holidayShift = HOLIDAY_SHIFT_OPTIONS[idx].value;
+              updateDayUi();
+            }
+          }
+        );
+      },
+    });
+    const holidayShiftGroup = fieldGroup(
+      '주말·공휴일 처리',
+      holidayShiftBtn,
+      el('div', {
+        className: 'field-hint',
+        text: '대한민국 공식 공휴일(대체공휴일 포함) 및 주말에 예정일이 겹칠 때의 이동 방향을 선택해요.',
+      })
+    );
+
     function updateDayUi() {
-      dayBtn.disabled = allowanceCheck.checked;
-      dayBtn.textContent = allowanceCheck.checked ? '관리 월 시작일' : `${day}일`;
+      const isAllowance = allowanceCheck.checked;
+      dayBtn.disabled = isAllowance;
+      dayBtn.textContent = isAllowance ? '관리 월 시작일' : `${day}일`;
+      holidayShiftBtn.disabled = isAllowance;
+      holidayShiftBtn.textContent = isAllowance ? '관리 월 시작일 기준' : L.HolidayShift.label(holidayShift);
     }
 
     allowanceCheck.addEventListener('change', updateDayUi);
@@ -2098,15 +2163,6 @@
       placeholder: '예: 하나은행 (선택)',
     });
 
-    const shiftHolidayCheck = el('input', {
-      type: 'checkbox',
-      checked: Boolean(rule && rule.kind === L.Kind.EXPENSE && rule.shiftHoliday),
-    });
-    const shiftHolidayRow = el('label', { className: `checkbox-row${kind === L.Kind.EXPENSE ? '' : ' hidden'}` }, [
-      shiftHolidayCheck,
-      el('span', { text: '예정일이 주말·공휴일이면 다음 영업일로 이동' }),
-    ]);
-
     const notifyCheck = el('input', {
       type: 'checkbox',
       checked: rule ? (rule.kind === L.Kind.EXPENSE ? rule.notify !== false : true) : true,
@@ -2118,7 +2174,6 @@
 
     const extraAccordion = createAccordion('추가 옵션', [
       fieldGroup('입출금 계좌', accountInput),
-      shiftHolidayRow,
       notifyRow,
     ]);
 
@@ -2127,16 +2182,14 @@
       const acc = accountInput.value.trim();
       if (acc) parts.push(acc);
       if (kind === L.Kind.EXPENSE) {
-        if (shiftHolidayCheck.checked) parts.push('휴일 이연');
         if (!notifyCheck.checked) parts.push('알림 꺼짐');
-        extraAccordion.setSummary(parts.length > 0 ? parts.join(' · ') : '계좌·휴일·알림');
+        extraAccordion.setSummary(parts.length > 0 ? parts.join(' · ') : '계좌·알림');
       } else {
         extraAccordion.setSummary(parts.length > 0 ? parts.join(' · ') : '입출금 계좌');
       }
     }
 
     accountInput.addEventListener('input', updateAccordionSummary);
-    shiftHolidayCheck.addEventListener('change', updateAccordionSummary);
     notifyCheck.addEventListener('change', updateAccordionSummary);
     updateAccordionSummary();
 
@@ -2150,23 +2203,20 @@
           kindBtn.textContent = L.Kind.label(kind);
           const isIncome = kind === L.Kind.INCOME;
           allowanceWrap.classList.toggle('hidden', !isIncome);
-          shiftHolidayRow.classList.toggle('hidden', isIncome);
           notifyRow.classList.toggle('hidden', isIncome);
           if (!isIncome) {
             allowanceCheck.checked = false;
-            updateDayUi();
-          } else {
-            shiftHolidayCheck.checked = false;
           }
+          updateDayUi();
           updateAccordionSummary();
         }),
     });
 
     const applyCurrentCheck = el('input', { type: 'checkbox', checked: true });
-    const applyCurrentRow = rule && L.latestPeriod(state.ledger)
+    const applyCurrentRow = rule && targetPeriod
       ? el('label', { className: 'checkbox-row' }, [
           applyCurrentCheck,
-          el('span', { text: '현재 관리 월의 예정 거래에도 바로 반영' }),
+          el('span', { text: `현재 관리 월(${L.monthLabel(targetPeriod.month)})의 예정 거래에도 바로 반영` }),
         ])
       : null;
 
@@ -2174,14 +2224,60 @@
       ? {
           label: '삭제',
           danger: true,
-          action: () =>
-            openConfirmDialog(
-              '고정비 일정 삭제',
-              `'${rule.name}' 고정비 일정을 삭제할까요?\n\n이미 달력에 등록된 거래는 유지되며, 앞으로 새로 만드는 관리 월부터 적용되지 않아요.`,
-              '삭제',
-              () => perform(() => commit(L.deleteRule(state.ledger, rule.id))),
-              true
-            ),
+          action: () => {
+            const matchingCount = targetPeriod
+              ? targetPeriod.entries.filter((e) => e.ruleId === rule.id).length
+              : 0;
+            if (targetPeriod && matchingCount > 0) {
+              const deleteCurrentCheck = el('input', { type: 'checkbox', checked: true });
+              openModal({
+                title: '고정비 일정 삭제',
+                bodyNodes: [
+                  el('div', {
+                    className: 'modal-message',
+                    text: `'${rule.name}' 고정비 일정을 삭제할까요?`,
+                  }),
+                  el('label', { className: 'checkbox-row' }, [
+                    deleteCurrentCheck,
+                    el('span', {
+                      text: `현재 관리 월(${L.monthLabel(targetPeriod.month)} · ${targetPeriod.title})의 달력 거래 ${matchingCount}건도 함께 삭제`,
+                    }),
+                  ]),
+                  el('div', {
+                    className: 'field-hint',
+                    text: '체크하면 현재 관리 월의 달력과 남은 고정비에서 바로 제거돼요. 체크를 해제하면 이미 달력에 있는 거래는 유지되고 다음 관리 월부터 적용되지 않아요.',
+                  }),
+                ],
+                positive: '삭제',
+                positiveDanger: true,
+                onPositive: () =>
+                  perform(() =>
+                    commit(
+                      L.deleteRule(state.ledger, rule.id, {
+                        periodId: targetPeriod.id,
+                        deleteEntries: deleteCurrentCheck.checked,
+                      })
+                    )
+                  ),
+              });
+            } else {
+              openConfirmDialog(
+                '고정비 일정 삭제',
+                `'${rule.name}' 고정비 일정을 삭제할까요?\n\n앞으로 새로 만드는 관리 월부터 적용되지 않아요.`,
+                '삭제',
+                () =>
+                  perform(() =>
+                    commit(
+                      L.deleteRule(state.ledger, rule.id, {
+                        periodId: targetPeriod ? targetPeriod.id : null,
+                        deleteEntries: false,
+                      })
+                    )
+                  ),
+                true
+              );
+            }
+          },
         }
       : null;
 
@@ -2193,6 +2289,7 @@
         allowanceWrap,
         variableRow,
         fieldGroup('매월 예정일', dayBtn),
+        holidayShiftGroup,
         fieldGroup('예상 금액', amountInput),
         extraAccordion.el,
         applyCurrentRow,
@@ -2202,6 +2299,7 @@
         const title = nameInput.value.trim();
         if (!title) throw new Error('일정 이름을 입력해 주세요.');
         const isExpense = kind === L.Kind.EXPENSE;
+        const resolvedShift = allowanceCheck.checked ? L.HolidayShift.NONE : holidayShift;
         const updatedRule = {
           id: rule ? rule.id : L.newId(),
           name: title,
@@ -2210,7 +2308,8 @@
           amount: parsePositiveAmount(amountInput.value),
           account: accountInput.value.trim(),
           variable: variableCheck.checked,
-          shiftHoliday: isExpense ? shiftHolidayCheck.checked : false,
+          holidayShift: resolvedShift,
+          shiftHoliday: resolvedShift === L.HolidayShift.NEXT,
           notify: isExpense ? notifyCheck.checked : false,
         };
         commit(
@@ -2219,7 +2318,8 @@
             updatedRule,
             allowanceCheck.checked,
             today,
-            Boolean(rule && applyCurrentCheck.checked)
+            Boolean(rule && applyCurrentCheck.checked),
+            targetPeriod ? targetPeriod.id : null
           )
         );
       },
@@ -2475,13 +2575,19 @@
     showToast(msg || '가계부 JSON 백업을 읽지 못했어요.');
   };
 
-  // Midnight / date change check every 20 seconds
-  setInterval(() => {
+  // Midnight / date change check on foreground resume and every 20 seconds
+  function syncRenderedDayIfChanged() {
     const nowDay = L.seoulToday();
     if (nowDay !== state.renderedDay) {
       render(captureScroll());
     }
-  }, 20000);
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) syncRenderedDayIfChanged();
+  });
+  window.addEventListener('focus', syncRenderedDayIfChanged);
+  setInterval(syncRenderedDayIfChanged, 20000);
 
   // Boot
   loadInitialLedger();
