@@ -25,17 +25,33 @@
 
 - `develop` 브랜치 푸시 → **`jokjebi-test-apk`** (`족제비가계부_테스트_v<버전>.apk`) 자동 생성
 - `main` 브랜치 푸시 → **`jokjebi-prod-apk`** (`족제비가계부_실사용_v<버전>.apk`) 자동 생성
-- `v*` 릴리스 태그 푸시 → **GitHub Releases**에 태그 릴리즈 노트와 `족제비가계부_실사용_v<버전>.apk` 자동 첨부 (**Obtainium** 앱에 `https://github.com/wmfrjdna630/jokjaebi` 등록 시 버튼 1번으로 업데이트 가능)
+- `v*` 릴리스 태그 푸시 → **GitHub Releases**에 태그 릴리즈 노트와 `jokjebi-budget-prod-v<버전>.apk` 자동 첨부
 - GitHub 저장소의 **Actions → Build Android APK** 실행 결과 하단 **Artifacts** 또는 **Releases**에서 바로 다운로드해 폰에 설치할 수 있습니다. (수동 실행 시 `dev` / `prod` / `both` 선택 가능)
 
-> **덮어쓰기 업데이트(데이터 유지)를 위한 1회 설정 (권장)**  
-> GitHub Actions는 매번 새 가상환경에서 실행되므로, 고정 서명 키를 등록하지 않으면 다음 빌드 APK를 기존 앱 위에 덮어쓰기 설치할 수 없습니다.  
-> 아래 명령으로 디버그 키스토어 1개를 만든 뒤, 출력된 Base64 문자열을 GitHub 저장소 **Settings → Secrets and variables → Actions → New repository secret**에 이름 `ANDROID_DEBUG_KEYSTORE_BASE64`로 등록해 두면 앞으로 모든 빌드에서 데이터 손실 없이 바로 업데이트됩니다.
->
-> ```powershell
-> keytool -genkeypair -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
-> [Convert]::ToBase64String([IO.File]::ReadAllBytes("debug.keystore")) | Set-Clipboard
-> ```
+### 실사용 APK 서명 키 관리
+
+- GitHub 저장소 **Settings → Secrets and variables → Actions → Repository secrets**의 `ANDROID_DEBUG_KEYSTORE_BASE64`에 기존 고정 키스토어를 등록합니다. 최초 설정 PC의 키는 `%USERPROFILE%\.android\debug.keystore`에 있습니다. 인증서 SHA-256 지문은 `3E:9F:08:4C:CF:BC:CB:1E:8D:E4:0E:31:DE:67:F9:E3:96:E6:BC:46:E8:15:E7:06:D5:FA:21:8D:12:A7:3A:B7`입니다.
+- 원본 파일과 지문을 개인 암호화 저장소에 함께 백업해 두고 PC를 바꿀 때 동일한 파일을 복원합니다. 키 파일과 Base64 값은 Git과 로그에 남기지 않습니다. 로그인한 GitHub CLI가 있는 경우 키 값을 화면에 출력하지 않고 등록할 수 있습니다.
+
+  ```powershell
+  $keystore = Join-Path $env:USERPROFILE '.android\debug.keystore'
+  [Convert]::ToBase64String([IO.File]::ReadAllBytes($keystore)) |
+    gh secret set ANDROID_DEBUG_KEYSTORE_BASE64 --repo wmfrjdna630/jokjaebi
+  ```
+
+- Actions의 모든 `prod` 빌드는 고정 키가 있어야 실행됩니다. 복원한 키와 빌드된 APK의 서명 인증서가 각각 위 지문과 일치해야 실사용 APK가 업로드됩니다. **Actions 실행 요약**에서 검증된 APK 지문을 확인할 수 있습니다. 시크릿 누락 시 임시 키 빌드는 `dev`에만 허용됩니다.
+- 다른 PC에서 실사용 APK를 직접 설치할 때도 같은 키로 빌드합니다. 빌드 전에 `JOKJEBI_DEBUG_KEYSTORE_PATH`에 복원한 키의 절대 경로를 지정할 수 있습니다. 설치 전에 Git Bash에서 `bash scripts/check-apk-signing.sh verify '<APK 경로>'`로 확인합니다.
+
+### Obtainium 업데이트와 기존 설치 전환
+
+- Obtainium에 `https://github.com/wmfrjdna630/jokjaebi`를 등록합니다. APK 필터를 설정했다면 `^jokjebi-budget-prod-v[0-9]+\.[0-9]+\.[0-9]+\.apk$`로 바꿉니다.
+- GitHub에서 받은 `v0.1.0` 또는 `v0.1.1`이 폰에 설치돼 있다면, 위 지문 검증을 통과한 새 실사용 릴리스가 나온 뒤 한 번만 전환합니다.
+
+  1. 기존 앱의 **설정 → 데이터 백업 → JSON 내보내기**에서 백업하고, 앱 저장소 밖에 저장된 파일을 확인합니다.
+  2. 기존 앱을 삭제하고 Obtainium에서 검증된 새 실사용 버전을 설치합니다.
+  3. **설정 → 데이터 백업 → 백업 파일 불러오기**에서 복원하고 기존 기록을 확인합니다.
+
+- 이미 위 지문으로 서명된 실사용 앱은 일반 업데이트로 설치할 수 있습니다.
 
 ### 로컬 PC에서 직접 빌드
 
@@ -55,8 +71,8 @@
    ```
 
 4. 빌드가 끝나면 아래 경로에 결과물이 생성됩니다.
-   - **실사용 Android APK**: `app/build/outputs/apk/prod/debug/족제비가계부_실사용_v<버전>.apk` (현재 `v0.1.0`)
-   - **테스트용 Android APK**: `app/build/outputs/apk/dev/debug/족제비가계부_테스트_v<버전>.apk` (현재 `v0.1.0`)
+   - **실사용 Android APK**: `app/build/outputs/apk/prod/debug/족제비가계부_실사용_v<버전>.apk`
+   - **테스트용 Android APK**: `app/build/outputs/apk/dev/debug/족제비가계부_테스트_v<버전>.apk`
    - **Play Store 출시용 AAB**: `.\gradlew.bat :app:bundleProdRelease` → `app/build/outputs/bundle/prodRelease/app-prod-release.aab`
    - **단일 Web 파일 (테스트용)**: `app/build/outputs/web/족제비가계부.html` (`dist/족제비가계부.html`)
 

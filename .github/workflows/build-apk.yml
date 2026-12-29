@@ -40,14 +40,16 @@ jobs:
       - name: Determine build targets
         id: targets
         shell: bash
+        env:
+          REQUESTED_TARGET: ${{ inputs.target }}
         run: |
           RELEASE="false"
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            TARGET="${{ inputs.target }}"
-          elif [ "${{ github.ref_type }}" = "tag" ]; then
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            TARGET="$REQUESTED_TARGET"
+          elif [ "$GITHUB_REF_TYPE" = "tag" ]; then
             TARGET="prod"
             RELEASE="true"
-          elif [ "${{ github.ref }}" = "refs/heads/main" ]; then
+          elif [ "$GITHUB_REF" = "refs/heads/main" ]; then
             TARGET="prod"
           else
             TARGET="dev"
@@ -66,6 +68,10 @@ jobs:
           fi
 
           VERSION_NAME=$(grep -m1 "versionName " app/build.gradle | sed -E "s/.*'([^']+)'.*/\1/")
+          if [ "$RELEASE" = "true" ] && [ "$GITHUB_REF_NAME" != "v$VERSION_NAME" ]; then
+            echo "::error::Release tag $GITHUB_REF_NAME does not match APK version v$VERSION_NAME."
+            exit 1
+          fi
           echo "version=$VERSION_NAME" >> "$GITHUB_OUTPUT"
           echo "release=$RELEASE" >> "$GITHUB_OUTPUT"
           echo "Resolved target=$TARGET, version=$VERSION_NAME, release=$RELEASE"
@@ -86,20 +92,12 @@ jobs:
             yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
           fi
 
-      - name: Restore fixed debug keystore (if configured)
+      - name: Restore and verify signing keystore
         shell: bash
         env:
           DEBUG_KEYSTORE_B64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_BASE64 }}
-        run: |
-          mkdir -p "$HOME/.android"
-          if [ -n "$DEBUG_KEYSTORE_B64" ]; then
-            printf '%s' "$DEBUG_KEYSTORE_B64" | tr -d '\r\n' | base64 -d > "$HOME/.android/debug.keystore"
-            echo "KEYSTORE_MODE=fixed" >> "$GITHUB_ENV"
-            echo "Restored fixed debug.keystore from ANDROID_DEBUG_KEYSTORE_BASE64."
-          else
-            echo "KEYSTORE_MODE=ephemeral" >> "$GITHUB_ENV"
-            echo "::warning::ANDROID_DEBUG_KEYSTORE_BASE64 시크릿이 없어 임시 서명 키로 빌드합니다. 다음 업데이트 시 덮어쓰기 설치를 유지하려면 시크릿을 등록해 주세요."
-          fi
+          PROD: ${{ steps.targets.outputs.prod }}
+        run: bash scripts/check-apk-signing.sh restore "$PROD"
 
       - name: Ensure gradlew is executable with LF line endings
         shell: bash
@@ -115,6 +113,21 @@ jobs:
         if: steps.targets.outputs.prod == 'true'
         run: ./gradlew :app:testProdDebugUnitTest :app:lintProdDebug :app:assembleProdDebug
 
+      - name: Verify PROD APK signature before upload
+        if: steps.targets.outputs.prod == 'true'
+        id: verified-apk
+        shell: bash
+        run: |
+          shopt -s nullglob
+          apks=(app/build/outputs/apk/prod/debug/*.apk)
+          if [ "${#apks[@]}" -ne 1 ]; then
+            echo "::error::Expected exactly one PROD APK, found ${#apks[@]}."
+            exit 1
+          fi
+          digest=$(bash scripts/check-apk-signing.sh verify "${apks[0]}")
+          echo "Verified PROD APK certificate SHA-256: $digest"
+          printf 'path=%s\nsha256=%s\n' "${apks[0]}" "$digest" >> "$GITHUB_OUTPUT"
+
       - name: Upload DEV (테스트용) APK
         if: steps.targets.outputs.dev == 'true'
         uses: actions/upload-artifact@v4
@@ -129,7 +142,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: jokjebi-prod-apk
-          path: app/build/outputs/apk/prod/debug/*.apk
+          path: ${{ steps.verified-apk.outputs.path }}
           retention-days: 90
           if-no-files-found: error
 
@@ -139,12 +152,10 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG_NAME: ${{ github.ref_name }}
+          VERIFIED_APK: ${{ steps.verified-apk.outputs.path }}
         run: |
-          APK_PATH=$(find app/build/outputs/apk/prod/debug -maxdepth 1 -name '*.apk' | head -n 1)
-          if [ -z "$APK_PATH" ]; then
-            echo "::error::Built PROD APK not found."
-            exit 1
-          fi
+          APK_PATH="$RUNNER_TEMP/jokjebi-budget-prod-${TAG_NAME}.apk"
+          cp -- "$VERIFIED_APK" "$APK_PATH"
 
           git for-each-ref --format='%(contents)' "refs/tags/${TAG_NAME}" > release-notes.md
           if [ ! -s release-notes.md ]; then
@@ -155,13 +166,16 @@ jobs:
             gh release upload "${TAG_NAME}" "${APK_PATH}" --clobber
             gh release edit "${TAG_NAME}" --title "족제비 가계부 ${TAG_NAME}" --notes-file release-notes.md
           else
-            gh release create "${TAG_NAME}" "${APK_PATH}" \
+            gh release create "${TAG_NAME}" "${APK_PATH}" --verify-tag \
               --title "족제비 가계부 ${TAG_NAME}" \
               --notes-file release-notes.md
           fi
 
       - name: Write build summary
         shell: bash
+        env:
+          VERIFIED_SHA256: ${{ steps.verified-apk.outputs.sha256 }}
+          REF_NAME: ${{ github.ref_name }}
         run: |
           {
             echo "## 족제비 가계부 Android APK 빌드 완료"
@@ -176,11 +190,13 @@ jobs:
             fi
             echo ""
             if [ "${{ steps.targets.outputs.release }}" = "true" ]; then
-              echo "- **GitHub Release**: 태그 \`${{ github.ref_name }}\` 릴리스에 실사용 APK가 자동 첨부되었습니다. (Obtainium에서 바로 업데이트 가능)"
+              echo "- **GitHub Release** \`jokjebi-budget-prod-${REF_NAME}.apk\`"
             fi
-            if [ "$KEYSTORE_MODE" = "fixed" ]; then
-              echo "- **서명 키**: 고정 키(\`ANDROID_DEBUG_KEYSTORE_BASE64\`) 적용됨 — 기존 앱 위에 데이터 유지하며 덮어쓰기 업데이트 가능"
+            if [ -n "$VERIFIED_SHA256" ]; then
+              echo "- **실사용 APK 인증서 SHA-256 검증 통과** \`$VERIFIED_SHA256\`"
+            elif [ "$KEYSTORE_MODE" = "fixed" ]; then
+              echo "- **테스트 빌드 서명 키** 고정 키스토어 사용"
             else
-              echo "- **서명 키**: 임시 러너 키 사용 중 — 향후 데이터 유지 덮어쓰기 업데이트를 위해 \`ANDROID_DEBUG_KEYSTORE_BASE64\` 시크릿 등록을 권장합니다. (자세한 방법은 \`README.md\` 참고)"
+              echo "- **테스트 빌드 서명 키** 임시 러너 키 사용"
             fi
           } >> "$GITHUB_STEP_SUMMARY"

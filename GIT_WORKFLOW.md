@@ -55,6 +55,7 @@ git push origin develop
 
 ### ② 실사용 앱 반영 (`develop` → `main`)
 테스트 앱(`족제비 가계부 (테스트)`)에서 충분히 검증한 뒤 실사용 앱에 반영합니다.
+배포 전 기존 고정 키스토어의 백업과 GitHub Repository secret 설정을 확인합니다. 자세한 절차는 [실사용 APK 서명 키 관리](README.md#실사용-apk-서명-키-관리)를 참고하세요.
 
 ```powershell
 git checkout main
@@ -63,7 +64,7 @@ git merge --no-ff develop -m "chore: v0.0.1 실사용 배포 반영"
 
 # 필요 시 app/build.gradle의 versionCode(+1) / versionName(버전 규칙 참고) 증가 후 커밋
 .\gradlew.bat :app:testProdDebugUnitTest :app:lintProdDebug :app:assembleProdDebug
-# 생성된 app/build/outputs/apk/prod/debug/족제비가계부_실사용_v<버전>.apk 를 폰에 덮어쓰기 설치
+# 기존 설치와 같은 인증서로 서명됐는지 검증한 후 폰에 덮어쓰기 설치
 
 git push origin main
 
@@ -89,6 +90,7 @@ git checkout develop
 
 - 상위 자리(`MAJOR` 또는 `MINOR`)가 올라갈 때 하위 자리는 `0`으로 초기화합니다.
 - 빌드된 APK 파일명은 자동으로 `족제비가계부_실사용_v<버전>.apk`, `족제비가계부_테스트_v<버전>.apk` 형태로 생성됩니다.
+- GitHub Releases에는 고정 서명 검증을 통과한 `jokjebi-budget-prod-v<버전>.apk`가 첨부됩니다. 배포 후 Actions 실행 요약의 실사용 APK 인증서 SHA-256과 Releases의 첨부 파일명을 확인합니다.
 - `main` 병합 후에는 반드시 `git tag -a v<버전>`으로 **Annotated 태그**를 생성하고, 태그 메시지에 해당 버전의 **변경 내용(릴리즈 노트)**을 함께 작성해 푸시합니다.
 
 ---
