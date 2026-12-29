@@ -2080,7 +2080,7 @@
     const allowanceWrap = el('div', { className: `field-group${kind === L.Kind.INCOME ? '' : ' hidden'}` }, [
       el('label', { className: 'checkbox-row' }, [
         allowanceCheck,
-        el('span', { text: '새 관리 월 시작일에 자동 반영 (월급·용돈 등)' }),
+        el('span', { text: '관리 월 시작일에 자동 반영 (월급·용돈 등)' }),
       ]),
       el('div', {
         className: 'field-hint',
@@ -2137,12 +2137,23 @@
       })
     );
 
+    const applyCurrentCheck = el('input', { type: 'checkbox', checked: true });
+    const applyCurrentLabel = el('span', { text: '' });
+    const applyCurrentRow = targetPeriod
+      ? el('label', { className: 'checkbox-row' }, [applyCurrentCheck, applyCurrentLabel])
+      : null;
+
     function updateDayUi() {
       const isAllowance = allowanceCheck.checked;
       dayBtn.disabled = isAllowance;
       dayBtn.textContent = isAllowance ? '관리 월 시작일' : `${day}일`;
       holidayShiftBtn.disabled = isAllowance;
       holidayShiftBtn.textContent = isAllowance ? '관리 월 시작일 기준' : L.HolidayShift.label(holidayShift);
+      if (targetPeriod) {
+        applyCurrentLabel.textContent = isAllowance
+          ? `현재 관리 월(${L.monthLabel(targetPeriod.month)} · 시작일 ${L.shortDate(targetPeriod.start)})에도 바로 반영`
+          : `현재 관리 월(${L.monthLabel(targetPeriod.month)})의 예정 거래에도 바로 반영`;
+      }
     }
 
     allowanceCheck.addEventListener('change', updateDayUi);
@@ -2211,14 +2222,6 @@
           updateAccordionSummary();
         }),
     });
-
-    const applyCurrentCheck = el('input', { type: 'checkbox', checked: true });
-    const applyCurrentRow = rule && targetPeriod
-      ? el('label', { className: 'checkbox-row' }, [
-          applyCurrentCheck,
-          el('span', { text: `현재 관리 월(${L.monthLabel(targetPeriod.month)})의 예정 거래에도 바로 반영` }),
-        ])
-      : null;
 
     const neutral = rule
       ? {
@@ -2312,16 +2315,21 @@
           shiftHoliday: resolvedShift === L.HolidayShift.NEXT,
           notify: isExpense ? notifyCheck.checked : false,
         };
+        const applyToCurrent = Boolean(targetPeriod && applyCurrentCheck.checked);
         commit(
           L.saveRule(
             state.ledger,
             updatedRule,
             allowanceCheck.checked,
             today,
-            Boolean(rule && applyCurrentCheck.checked),
+            applyToCurrent,
             targetPeriod ? targetPeriod.id : null
           )
         );
+        if (allowanceCheck.checked && applyToCurrent && targetPeriod) {
+          const suffix = targetPeriod.start > today ? '예정 수입으로 반영했어요.' : '수입으로 반영했어요.';
+          showToast(`${L.monthLabel(targetPeriod.month)} 시작일(${L.shortDate(targetPeriod.start)}) ${suffix}`);
+        }
       },
     });
   }
