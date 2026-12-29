@@ -285,5 +285,86 @@ class LedgerScenarioTest {
         assertTrue(withoutFuture.contains("점심"))
     }
 
+    @Test
+    fun shiftsIncomeToPreviousBusinessDayUsingOfficialKoreanHolidays() {
+        // Official 2026-2027 holidays from KASI / holidays-kr
+        assertTrue(isHoliday(date("2026-05-01"))) // 노동절
+        assertTrue(isHoliday(date("2026-07-17"))) // 제헌절
+        assertTrue(isHoliday(date("2026-12-25"))) // 기독탄신일
+        assertTrue(isHoliday(date("2027-05-03"))) // 대체공휴일(노동절)
+        assertTrue(isHoliday(date("2027-07-19"))) // 대체공휴일(제헌절)
+
+        // 25일 월급 with PREV shift: 2026-12-25 (Christmas) -> 2026-12-24 (Thursday)
+        val salary = Rule("salary", "월급", Kind.INCOME, 25, 3_000_000L, "국민은행", holidayShift = HolidayShift.PREV)
+        // 1일 보너스 with PREV shift: 2027-01-01 (New Year) -> 2026-12-31 (Thursday, crosses month/year boundary!)
+        val janBonus = Rule("bonus", "월초수당", Kind.INCOME, 1, 200_000L, "국민은행", holidayShift = HolidayShift.PREV)
+        var ledger = Ledger(rules = listOf(salary, janBonus))
+            .startPeriod(YearMonth.of(2026, 12), "12월 생활비", date("2026-12-01"), 0L, date("2026-12-10"))
+            .let { l ->
+                val p = checkNotNull(l.latest)
+                l.updatePeriod(p.id, p.month, p.title, p.start, date("2026-12-31"), p.carry, date("2026-12-10"))
+            }
+        val dec = checkNotNull(ledger.latest)
+        val salaryEntry = dec.entries.single { it.ruleId == salary.id }
+        assertEquals(date("2026-12-25"), salaryEntry.due)
+        assertEquals(date("2026-12-24"), salaryEntry.date)
+        assertEquals(HolidayShift.PREV, ledger.holidayShiftDirection(dec, salaryEntry))
+
+        val bonusEntries = dec.entries.filter { it.ruleId == janBonus.id }.sortedBy { it.date }
+        assertEquals(2, bonusEntries.size) // 2026-12-01 + 2027-01-01 shifted to 2026-12-31
+        assertEquals(date("2027-01-01"), bonusEntries[1].due)
+        assertEquals(date("2026-12-31"), bonusEntries[1].date)
+
+        // JSON backup round-trip preserves PREV / NEXT / NONE
+        val decoded = decodeBackup(JSONObject(encodeBackup(ledger)))
+        assertEquals(HolidayShift.PREV, decoded.rules.single { it.id == salary.id }.effectiveHolidayShift)
+    }
+
+    @Test
+    fun deletesRuleWithOptionalCurrentMonthEntriesAndSyncsRemainingFixedExpense() {
+        val today = date("2026-12-10")
+        val salary = Rule("salary", "월급", Kind.INCOME, 25, 3_000_000L, "국민은행", holidayShift = HolidayShift.PREV)
+        val rent = Rule("rent", "월세", Kind.EXPENSE, 20, 500_000L, "하나은행")
+        val phone = Rule("phone", "통신비", Kind.EXPENSE, 28, 50_000L, "하나은행")
+
+        var ledger = Ledger(rules = listOf(salary, rent, phone))
+            .startPeriod(YearMonth.of(2026, 12), "12월 생활비", date("2026-12-01"), 100_000L, today)
+            .startPeriod(YearMonth.of(2027, 1), "1월 생활비", date("2027-01-01"), 0L, today)
+
+        val dec = ledger.periods[0]
+        assertEquals(550_000L, ledger.totals(dec, today).fixedExpense)
+
+        // Editing rent targeting dec specifically (even when Jan exists) updates dec's 남은 고정비 immediately
+        ledger = ledger.saveRule(rent.copy(amount = 600_000L), false, today, applyToCurrent = true, targetPeriodId = dec.id)
+        assertEquals(650_000L, ledger.totals(ledger.periods[0], today).fixedExpense)
+
+        // Changing phone day out of dec's period range (to day 5 -> 12/5 is < today, 1/5 is > 12/30) drops stale 12/28 entry
+        ledger = ledger.saveRule(phone.copy(day = 5), false, today, applyToCurrent = true, targetPeriodId = dec.id)
+        assertEquals(600_000L, ledger.totals(ledger.periods[0], today).fixedExpense)
+
+        // Deleting fixed income (salary) with deleteEntries = true removes it from dec calendar & prevents resurrection on period edit
+        ledger = ledger.deleteRule(salary.id, periodId = dec.id, deleteEntries = true)
+        assertTrue(ledger.periods[0].entries.none { it.ruleId == salary.id })
+        assertTrue(ledger.periods[0].rules.none { it.id == salary.id })
+        ledger = ledger.updatePeriod(dec.id, dec.month, dec.title, dec.start, date("2026-12-31"), dec.carry, today)
+        assertTrue(ledger.periods[0].entries.none { it.ruleId == salary.id })
+
+        // Deleting fixed expense (rent) with deleteEntries = true immediately clears 남은 고정비
+        ledger = ledger.deleteRule(rent.id, periodId = dec.id, deleteEntries = true)
+        assertEquals(0L, ledger.totals(ledger.periods[0], today).fixedExpense)
+
+        // Deleting a rule with deleteEntries = false keeps existing entry but removes from period.rules
+        val gym = Rule("gym", "헬스장", Kind.EXPENSE, 22, 80_000L, "")
+        ledger = ledger.saveRule(gym, false, today, targetPeriodId = dec.id)
+        assertEquals(80_000L, ledger.totals(ledger.periods[0], today).fixedExpense)
+        ledger = ledger.deleteRule(gym.id, periodId = dec.id, deleteEntries = false)
+        assertEquals(80_000L, ledger.totals(ledger.periods[0], today).fixedExpense)
+        assertTrue(ledger.periods[0].rules.none { it.id == gym.id })
+
+        // Validate round-trip succeeds cleanly
+        val roundTripped = decodeBackup(JSONObject(encodeBackup(ledger)))
+        assertEquals(ledger.periods[0].entries.size, roundTripped.periods[0].entries.size)
+    }
+
     private fun date(value: String) = LocalDate.parse(value)
 }
