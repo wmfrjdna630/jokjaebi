@@ -11,8 +11,8 @@ android {
         applicationId 'com.jokjebi.calendarbudget'
         minSdk 30
         targetSdk 36
-        versionCode 3
-        versionName '2.1'
+        versionCode 4
+        versionName '0.0.0'
     }
 
     buildFeatures {
@@ -42,6 +42,15 @@ android {
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
+    }
+
+    applicationVariants.configureEach { variant ->
+        def envLabel = variant.flavorName == 'prod' ? '실사용' : '테스트'
+        def ver = defaultConfig.versionName
+        def typeSuffix = variant.buildType.name == 'release' ? '_release' : ''
+        variant.outputs.configureEach { output ->
+            output.outputFileName = "족제비가계부_${envLabel}_v${ver}${typeSuffix}.apk"
+        }
     }
 }
 
@@ -100,4 +109,5 @@ tasks.matching {
 
 dependencies {
     testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.json:json:20240303'
 }
