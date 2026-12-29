@@ -57,7 +57,9 @@ jobs:
             echo "prod=false" >> "$GITHUB_OUTPUT"
           fi
 
-          echo "Resolved target=$TARGET"
+          VERSION_NAME=$(grep -m1 "versionName " app/build.gradle | sed -E "s/.*'([^']+)'.*/\1/")
+          echo "version=$VERSION_NAME" >> "$GITHUB_OUTPUT"
+          echo "Resolved target=$TARGET, version=$VERSION_NAME"
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -109,7 +111,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: jokjebi-test-apk
-          path: app/build/outputs/apk/dev/debug/app-dev-debug.apk
+          path: app/build/outputs/apk/dev/debug/*.apk
           retention-days: 30
           if-no-files-found: error
 
@@ -118,7 +120,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: jokjebi-prod-apk
-          path: app/build/outputs/apk/prod/debug/app-prod-debug.apk
+          path: app/build/outputs/apk/prod/debug/*.apk
           retention-days: 90
           if-no-files-found: error
 
@@ -131,10 +133,10 @@ jobs:
             echo "| 구분 | 앱 이름 | 패키지 ID | 아티팩트 |"
             echo "| --- | --- | --- | --- |"
             if [ "${{ steps.targets.outputs.prod }}" = "true" ]; then
-              echo "| **실사용 (prod)** | 족제비 가계부 | \`com.jokjebi.calendarbudget\` | \`jokjebi-prod-apk\` (\`app-prod-debug.apk\`) |"
+              echo "| **실사용 (prod)** | 족제비 가계부 | \`com.jokjebi.calendarbudget\` | \`jokjebi-prod-apk\` (\`족제비가계부_실사용_v${{ steps.targets.outputs.version }}.apk\`) |"
             fi
             if [ "${{ steps.targets.outputs.dev }}" = "true" ]; then
-              echo "| **테스트용 (dev)** | 족제비 가계부 (테스트) | \`com.jokjebi.calendarbudget.dev\` | \`jokjebi-test-apk\` (\`app-dev-debug.apk\`) |"
+              echo "| **테스트용 (dev)** | 족제비 가계부 (테스트) | \`com.jokjebi.calendarbudget.dev\` | \`jokjebi-test-apk\` (\`족제비가계부_테스트_v${{ steps.targets.outputs.version }}.apk\`) |"
             fi
             echo ""
             if [ "$KEYSTORE_MODE" = "fixed" ]; then
