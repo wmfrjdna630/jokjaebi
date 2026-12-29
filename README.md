@@ -23,8 +23,8 @@
 
 `.github/workflows/build-apk.yml` 워크플로우가 브랜치 푸시 시 자동으로 APK를 빌드합니다.
 
-- `develop` 브랜치 푸시 → **`jokjebi-test-apk`** (`app-dev-debug.apk`) 자동 생성
-- `main` 브랜치 푸시 → **`jokjebi-prod-apk`** (`app-prod-debug.apk`) 자동 생성
+- `develop` 브랜치 푸시 → **`jokjebi-test-apk`** (`족제비가계부_테스트_v<버전>.apk`) 자동 생성
+- `main` 브랜치 푸시 → **`jokjebi-prod-apk`** (`족제비가계부_실사용_v<버전>.apk`) 자동 생성
 - GitHub 저장소의 **Actions → Build Android APK** 실행 결과 하단 **Artifacts**에서 바로 다운로드해 폰에 설치할 수 있습니다. (수동 실행 시 `dev` / `prod` / `both` 선택 가능)
 
 > **덮어쓰기 업데이트(데이터 유지)를 위한 1회 설정 (권장)**  
@@ -54,16 +54,16 @@
    ```
 
 4. 빌드가 끝나면 아래 경로에 결과물이 생성됩니다.
-   - **실사용 Android APK**: `app/build/outputs/apk/prod/debug/app-prod-debug.apk`
-   - **테스트용 Android APK**: `app/build/outputs/apk/dev/debug/app-dev-debug.apk`
+   - **실사용 Android APK**: `app/build/outputs/apk/prod/debug/족제비가계부_실사용_v<버전>.apk` (현재 `v0.0.0`)
+   - **테스트용 Android APK**: `app/build/outputs/apk/dev/debug/족제비가계부_테스트_v<버전>.apk` (현재 `v0.0.0`)
    - **Play Store 출시용 AAB**: `.\gradlew.bat :app:bundleProdRelease` → `app/build/outputs/bundle/prodRelease/app-prod-release.aab`
    - **단일 Web 파일 (테스트용)**: `app/build/outputs/web/족제비가계부.html` (`dist/족제비가계부.html`)
 
-## Git 브랜치·커밋 규칙
+## Git 브랜치·커밋·버전 규칙
 
 - `main`: **배포·실사용 전용** 브랜치 (`prod` 빌드 기준)
 - `develop`: **개발·테스트 전용** 브랜치 (`dev` 빌드 기준)
-- 자세한 브랜치 운영·커밋 메시지·푸시 규칙은 [GIT_WORKFLOW.md](./GIT_WORKFLOW.md)를 참고하세요.
+- 자세한 브랜치 운영·커밋 메시지·버전(`v0.0.0` 기준 `0.0.1` / `0.1.0` / `1.0.0`)·푸시 규칙은 [GIT_WORKFLOW.md](./GIT_WORKFLOW.md)를 참고하세요.
 
 ## 기존 기록과 백업
 
