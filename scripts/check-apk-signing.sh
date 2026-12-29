@@ -41,21 +41,38 @@ restore_keystore() {
 }
 
 verify_apk() {
-  apksigner=$(find "${ANDROID_HOME:?Set ANDROID_HOME to the Android SDK path}/build-tools" \
-    -mindepth 3 -maxdepth 3 -type f -path '*/lib/apksigner.jar' | sort -V | tail -n 1)
+  local sdk="${ANDROID_HOME:?Set ANDROID_HOME to the Android SDK path}"
+  if [[ -f "$sdk/build-tools/36.0.0/lib/apksigner.jar" ]]; then
+    apksigner="$sdk/build-tools/36.0.0/lib/apksigner.jar"
+  else
+    apksigner=$(find "$sdk/build-tools" \
+      -mindepth 3 -maxdepth 3 -type f -path '*/lib/apksigner.jar' | sort -V | tail -n 1)
+  fi
   [[ -n "$apksigner" ]] || fail 'apksigner was not found. Install Android SDK Build-Tools.'
 
-  if ! certs=$(java -jar "$apksigner" verify --verbose --print-certs "$1" 2>&1); then
+  if ! certs=$(java -jar "$apksigner" verify --verbose --print-certs-pem "$1" 2>&1); then
     printf '%s\n' "$certs" >&2
     fail 'APK signature verification failed.'
   fi
-  digest=$(printf '%s\n' "$certs" \
-    | tr -d '\r' \
-    | awk '/^Signer .*certificate SHA-256 digest:[[:space:]]*/ {v=$NF; gsub(/:/, "", v); print tolower(v)}')
+
+  local clean_certs pem_count digest
+  clean_certs=$(printf '%s\n' "$certs" | tr -d '\r')
+  pem_count=$(printf '%s\n' "$clean_certs" | grep -c '^-----BEGIN CERTIFICATE-----$' || true)
+  if [[ "$pem_count" -eq 1 ]]; then
+    digest=$(printf '%s\n' "$clean_certs" \
+      | awk '/^-----BEGIN CERTIFICATE-----$/{in_cert=1; next} /^-----END CERTIFICATE-----$/{in_cert=0; exit} in_cert{print}' \
+      | base64 --decode | sha256sum | awk '{print tolower($1)}')
+  elif [[ "$pem_count" -eq 0 ]]; then
+    digest=$(printf '%s\n' "$clean_certs" \
+      | awk 'tolower($0) ~ /certificate sha-256 digest:/ && tolower($0) !~ /source stamp/ {v=$NF; gsub(/:/, "", v); print tolower(v)}')
+  else
+    fail "APK must have exactly one signer certificate, found $pem_count PEM certificates."
+  fi
+
   if [[ "$digest" != "$expected_sha256" ]]; then
-    printf 'apksigner=%s\n%s\n' "$apksigner" "$certs" >&2
-    summary=$(printf '%s' "$certs" | tr '\r\n' ' ' | cut -c1-240)
-    fail "APK must have exactly one signer with SHA-256 $expected_sha256. Found: ${digest:-none}. Tool: $apksigner. Output: $summary"
+    printf 'apksigner=%s\n%s\n' "$apksigner" "$clean_certs" >&2
+    summary=$(printf '%s' "$clean_certs" | tr '\n' ' ' | tail -c 300)
+    fail "APK must have exactly one signer with SHA-256 $expected_sha256. Found: ${digest:-none}. Tool: $apksigner. Tail: $summary"
   fi
 
   printf '%s\n' "$digest"
