@@ -94,7 +94,9 @@ GitHub Actions는 매번 새 임시 러너에서 실행되므로, 고정 서명 
 ---
 
 ## 3. 다음 구현 체크리스트
-- [ ] `scripts/install-dev.ps1` 무선 ADB 원클릭 빌드·설치·실행 스크립트 작성
-- [ ] `.github/workflows/build-apk.yml`에 `v*` 태그 기반 **GitHub Release 자동 생성 및 APK 첨부** 잡 추가
-- [ ] GitHub Secrets에 `ANDROID_DEBUG_KEYSTORE_BASE64` 등록 완료
-- [ ] 본인 폰(무선 ADB + Obtainium) 및 여자친구 폰(Obtainium) 1회 세팅 테스트
+- [x] `scripts/install-dev.ps1` 무선 ADB 원클릭 빌드·설치·실행 스크립트 작성 및 실기기 설치 검증
+- [x] `.github/workflows/build-apk.yml`에 `v*` 태그 기반 **GitHub Release 자동 생성 및 실사용 APK 첨부** 추가
+- [x] GitHub Secrets에 `ANDROID_DEBUG_KEYSTORE_BASE64` 등록 완료
+- [x] `develop` 커밋·푸시 → `main` 병합 + `v0.1.0` 태그 푸시로 첫 GitHub Release 생성
+- [ ] 본인 폰 및 여자친구 폰 Obtainium에 `https://github.com/wmfrjdna630/jokjaebi` 등록 테스트
+

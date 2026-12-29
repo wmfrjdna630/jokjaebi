@@ -109,7 +109,7 @@ android {
 ### 2-3. 패키지명(`applicationId`) 및 버전 관리
 - **`applicationId`**: 현재 `com.jokjebi.calendarbudget`입니다. 한 번 Play Store에 등록하면 변경할 수 없습니다.
 - **`versionCode` / `versionName`**:
-  - 현재 `versionCode 4`, `versionName '0.0.0'`입니다.
+  - 현재 `versionCode 5`, `versionName '0.1.0'`입니다.
   - Play Store에 새 `.aab`를 업로드할 때마다 `versionCode`는 **반드시 이전보다 큰 정수**여야 합니다.
 
 ### 2-4. 적응형 앱 아이콘(Adaptive Icon) 추가
