@@ -249,6 +249,15 @@
     return new Date(Date.UTC(y, m, 0)).getUTCDate();
   }
 
+  function defaultPeriodEnd(start) {
+    const { d: day } = parseDateParts(start);
+    const month = start.slice(0, 7);
+    if (day === 1) return `${month}-${daysInMonth(month)}`;
+    const next = nextYearMonth(month);
+    if (next === month) return LAST_DATE;
+    return `${next}-${pad2(Math.min(day - 1, daysInMonth(next)))}`;
+  }
+
   function addMonthsToDate(iso, months) {
     const { y, m, d } = parseDateParts(iso);
     const total = y * 12 + (m - 1) + months;
@@ -308,6 +317,28 @@
   function money(value) {
     const num = Number(value) || 0;
     return num.toLocaleString('ko-KR') + '원';
+  }
+
+  function formatKoreanAmount(value) {
+    const amount = Number(value);
+    if (!Number.isSafeInteger(amount) || amount === 0) return '';
+    const digits = ' 일이삼사오육칠팔구';
+    const places = ['', '십', '백', '천'];
+    const units = ['', '만', '억', '조'];
+    const chunks = [];
+    let remaining = Math.abs(amount);
+    for (let unit = 0; remaining > 0; unit++) {
+      const chunk = remaining % 10000;
+      remaining = Math.floor(remaining / 10000);
+      if (!chunk) continue;
+      let words = '';
+      for (let rest = chunk, place = 0; rest > 0; place++, rest = Math.floor(rest / 10)) {
+        const digit = rest % 10;
+        if (digit) words = (digit === 1 && place > 0 ? '' : digits[digit]) + places[place] + words;
+      }
+      chunks.unshift((unit === 1 && chunk === 1 ? '' : words) + units[unit]);
+    }
+    return `${amount < 0 ? '-' : ''}${chunks.join(' ')}원`;
   }
 
   function shortDate(iso) {
@@ -548,7 +579,7 @@
     }
     const previous = prevIndex >= 0 ? ledger.periods[prevIndex] : null;
     const nextExisting = prevIndex + 1 < ledger.periods.length ? ledger.periods[prevIndex + 1] : null;
-    const defaultEnd = minDate(LAST_DATE, addDays(start, 29));
+    const defaultEnd = defaultPeriodEnd(start);
     if (requestedEnd && (requestedEnd < start || requestedEnd > LAST_DATE ||
         (nextExisting && requestedEnd >= nextExisting.start))) {
       throw new Error('새 관리 월의 종료일을 확인해 주세요.');
@@ -710,6 +741,11 @@
     };
   }
 
+  function ruleSyncPeriods(ledger, targetPeriodId) {
+    const target = ledger.periods.find((p) => p.id === targetPeriodId) || latestPeriod(ledger);
+    return target ? ledger.periods.filter((p) => p.id === target.id || p.start > target.end) : [];
+  }
+
   function saveRule(ledger, rule, makesAllowance, today, applyToCurrent, targetPeriodId) {
     const exists = ledger.rules.some((r) => r.id === rule.id);
     const shouldApply = applyToCurrent === undefined || applyToCurrent === null ? !exists : Boolean(applyToCurrent);
@@ -732,123 +768,77 @@
 
     const result = { ...ledger, rules: updated, allowanceId: picked };
     if (!shouldApply) return result;
-    const current = (targetPeriodId ? result.periods.find((p) => p.id === targetPeriodId) : null) || latestPeriod(result);
-    if (!current) return result;
-    const otherPeriods = result.periods.filter((p) => p.id !== current.id);
-
-    const oldRule = current.rules.find((r) => r.id === normalized.id) || ledger.rules.find((r) => r.id === normalized.id) || null;
-    const updatedPeriodRules = current.rules.some((r) => r.id === normalized.id)
-      ? current.rules.map((r) => (r.id === normalized.id ? normalized : r))
-      : current.rules.concat([normalized]);
-    const wasPeriodAllowance = current.allowanceId === normalized.id;
-    let nextAllowanceId = current.allowanceId;
-    if (isAllowanceRule) nextAllowanceId = normalized.id;
-    else if (wasPeriodAllowance) nextAllowanceId = null;
-
-    let hasStartAllowance = false;
-    const updatedEntries = [];
-    for (const e of current.entries) {
-      if (e.ruleId !== normalized.id) {
-        updatedEntries.push(e);
-        continue;
-      }
-      const isStartAllowance = e.date === current.start && e.due == null;
-      if (normalized.id === nextAllowanceId) {
-        if (isStartAllowance) {
-          hasStartAllowance = true;
-          updatedEntries.push({
-            ...e,
-            name: normalized.name,
-            kind: normalized.kind,
-            amount: normalized.amount,
-            account: normalized.account || '',
-            unconfirmed: Boolean(normalized.variable),
-          });
-          continue;
-        }
-        if (e.due != null) {
-          continue;
-        }
-        if (e.date <= today && !e.unconfirmed) {
-          updatedEntries.push(e);
-          continue;
-        }
-        updatedEntries.push({
-          ...e,
-          name: normalized.name,
-          kind: normalized.kind,
-          amount: normalized.amount,
-          account: normalized.account || '',
-          unconfirmed: Boolean(normalized.variable),
-        });
-        continue;
-      }
-
-      if (wasPeriodAllowance && isStartAllowance) {
-        continue;
-      }
-
-      if (e.date <= today && !e.unconfirmed) {
-        updatedEntries.push(e);
-        continue;
-      }
-      let nextDate = e.date;
-      let nextDue = e.due;
-      let dropped = false;
-      if (e.due != null) {
-        const ym = yearMonthFromDate(e.due);
-        const oldAuto = oldRule ? effectiveDueDate(oldRule, ym) : { due: e.due, date: e.due };
-        const newAuto = effectiveDueDate(normalized, ym);
-        if (e.date === oldAuto.date || e.date === e.due) {
-          if (newAuto.date >= current.start && newAuto.date <= current.end) {
-            nextDate = newAuto.date;
-            nextDue = newAuto.due;
-          } else {
-            dropped = true;
-          }
-        }
-      }
-      if (!dropped) {
-        updatedEntries.push({
-          ...e,
-          name: normalized.name,
-          kind: normalized.kind,
-          amount: normalized.amount,
-          account: normalized.account || '',
-          date: nextDate,
-          due: nextDue,
-          unconfirmed: Boolean(normalized.variable),
-        });
-      }
-    }
-
-    if (normalized.id === nextAllowanceId && !hasStartAllowance) {
-      updatedEntries.push({
-        id: newId(),
-        name: normalized.name,
-        kind: normalized.kind,
-        amount: normalized.amount,
-        date: current.start,
-        account: normalized.account || '',
-        ruleId: normalized.id,
-        due: null,
-        memo: '',
-        unconfirmed: Boolean(normalized.variable),
-      });
-    }
-
-    let nextCurrent = {
-      ...current,
-      rules: updatedPeriodRules,
-      allowanceId: nextAllowanceId,
-      entries: updatedEntries,
+    const targets = ruleSyncPeriods(ledger, targetPeriodId);
+    const targetIds = new Set(targets.map((p) => p.id));
+    const oldGlobalRule = ledger.rules.find((r) => r.id === normalized.id);
+    const moved = new Map();
+    const details = {
+      name: normalized.name,
+      kind: normalized.kind,
+      amount: normalized.amount,
+      account: normalized.account || '',
+      unconfirmed: normalized.variable,
     };
-    if (normalized.id !== nextAllowanceId) {
-      const from = maxDate(nextCurrent.start, today);
-      const seeded = seed({ ...nextCurrent, rules: [normalized] }, from, nextCurrent.end, otherPeriods);
-      nextCurrent = { ...nextCurrent, entries: seeded.entries };
+    const periods = result.periods.map((period) => {
+      if (!targetIds.has(period.id)) return period;
+      const oldRule = period.rules.find((r) => r.id === normalized.id);
+      const previousRule = oldRule || oldGlobalRule;
+      const scheduleChanged = !previousRule || previousRule.day !== normalized.day ||
+        normalizeHolidayShift(previousRule) !== holidayShift;
+      const wasAllowance = period.allowanceId === normalized.id;
+      const updatedEntries = [];
+      for (const entry of period.entries) {
+        if (entry.ruleId !== normalized.id) {
+          updatedEntries.push(entry);
+          continue;
+        }
+        const isStartAllowance = entry.due == null && entry.date === period.start;
+        if (isStartAllowance && (wasAllowance || isAllowanceRule)) {
+          if (isAllowanceRule) updatedEntries.push({ ...entry, ...details });
+          continue;
+        }
+        if (entry.date < today && !entry.unconfirmed) {
+          updatedEntries.push(entry);
+          continue;
+        }
+        if (entry.due == null || (!isAllowanceRule && !scheduleChanged)) {
+          updatedEntries.push({ ...entry, ...details });
+          continue;
+        }
+        if (isAllowanceRule) continue;
+
+        const { due, date } = effectiveDueDate(normalized, yearMonthFromDate(entry.due));
+        const destination = targets.find((p) => date >= p.start && date <= p.end);
+        if (!destination) continue;
+        const retimed = { ...entry, ...details, due, date };
+        if (destination.id === period.id) {
+          updatedEntries.push(retimed);
+        } else {
+          if (!moved.has(destination.id)) moved.set(destination.id, []);
+          moved.get(destination.id).push(retimed);
+        }
+      }
+      if (isAllowanceRule && !updatedEntries.some((e) => e.ruleId === normalized.id)) {
+        updatedEntries.push({ ...details, id: newId(), ruleId: normalized.id, date: period.start, due: null, memo: '' });
+      }
+      return {
+        ...period,
+        entries: updatedEntries,
+        rules: oldRule ? period.rules.map((r) => (r.id === normalized.id ? normalized : r)) : period.rules.concat(normalized),
+        allowanceId: isAllowanceRule ? normalized.id : wasAllowance ? null : period.allowanceId,
+        skippedOccurrences: (period.skippedOccurrences || []).filter((key) => !key.startsWith(`${normalized.id}|`)),
+      };
+    }).map((period) => moved.has(period.id) ? { ...period, entries: period.entries.concat(moved.get(period.id)) } : period);
+
+    // Use the final positions of existing occurrences before filling any newly eligible dates.
+    for (let i = 0; i < periods.length; i++) {
+      const period = periods[i];
+      if (!targetIds.has(period.id) || isAllowanceRule) continue;
+      const others = periods.filter((p) => p.id !== period.id);
+      const seeded = seed({ ...period, rules: [normalized] }, period.start, period.end, others);
+      periods[i] = { ...period, entries: seeded.entries };
     }
-    return replacePeriod(result, nextCurrent);
+    return { ...result, periods };
   }
 
   function deleteRule(ledger, ruleId, opts) {
@@ -1182,6 +1172,7 @@
     prevBusinessDay,
     effectiveDueDate,
     daysInMonth,
+    defaultPeriodEnd,
     addMonthsToDate,
     minDate,
     maxDate,
@@ -1189,6 +1180,7 @@
     seoulToday,
     newId,
     money,
+    formatKoreanAmount,
     shortDate,
     monthLabel,
     monthNumber,
@@ -1203,6 +1195,7 @@
     previewPeriodChanges,
     updatePeriod,
     deletePeriod,
+    ruleSyncPeriods,
     saveRule,
     deleteRule,
     saveEntry,

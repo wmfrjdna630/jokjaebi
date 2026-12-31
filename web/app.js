@@ -1962,14 +1962,83 @@
 
   function fieldGroup(label, inputEl, extraNode) {
     return el('div', { className: 'field-group' }, [
-      el('label', { className: 'field-label', text: label }),
+      el('label', { className: 'field-label', text: label, for: inputEl.querySelector('.amount-input-field')?.id }),
       inputEl,
       extraNode || null,
     ]);
   }
 
+  function createAmountInput({ value, placeholder, allowNegative = false, selectOnFocus = false }) {
+    const input = el('input', {
+      id: L.newId(), type: 'text', inputmode: 'numeric', autocomplete: 'off',
+      className: 'field-input amount-input-field', placeholder,
+    });
+    const hint = el('span', { className: 'amount-korean-hint', 'aria-live': 'polite' });
+    let formatted = '';
+    const sign = allowNegative ? el('button', {
+      type: 'button',
+      className: 'amount-sign-btn',
+      text: '±',
+      'aria-label': '음수 입력',
+      onClick: () => {
+        setValue(formatted.startsWith('-') ? formatted.slice(1) : `-${formatted}`);
+        input.focus();
+      },
+    }) : null;
+    const box = el('div', { className: 'amount-input-box' }, [sign, input, hint]);
+
+    function write(display, amount) {
+      formatted = display;
+      if (input.value !== display) input.value = display;
+      hint.textContent = L.formatKoreanAmount(amount);
+      sign?.setAttribute('aria-pressed', String(display.startsWith('-')));
+    }
+
+    function setValue(value) {
+      const raw = String(value ?? '');
+      const compact = raw.replace(/,/g, '');
+      if (!compact || (allowNegative && compact === '-')) {
+        write(compact, 0);
+        return;
+      }
+      const amount = Number(compact);
+      if (!/^-?\d+$/.test(compact) || !L.isIntInRange(amount, allowNegative ? -L.MAX_AMOUNT : 0, L.MAX_AMOUNT)) {
+        write(raw, 0);
+        return;
+      }
+      write(`${compact.startsWith('-') ? '-' : ''}${Math.abs(amount).toLocaleString('ko-KR')}`, amount);
+    }
+
+    function formatInput(event) {
+      if (event.isComposing) return;
+      const normalize = (text) => text.normalize('NFKC');
+      const raw = normalize(input.value).trimStart();
+      const digits = raw.replace(/\D/g, '');
+      const beforeCaret = normalize(input.value.slice(0, input.selectionStart)).replace(/\D/g, '').length;
+      const negative = allowNegative && /^[-−–]/.test(raw);
+      const previous = formatted;
+      const overflow = digits.length > String(L.MAX_AMOUNT).length;
+      if (overflow) input.value = previous;
+      else setValue(`${negative ? '-' : ''}${digits}`);
+
+      let remaining = overflow ? Math.max(0, beforeCaret - 1) : beforeCaret;
+      let caret = formatted.startsWith('-') ? 1 : 0;
+      for (; caret < formatted.length && remaining > 0; caret++) {
+        if (/\d/.test(formatted[caret])) remaining--;
+      }
+      if (event.inputType === 'deleteContentForward' && formatted === previous && formatted[caret] === ',') caret++;
+      input.setSelectionRange(caret, caret);
+    }
+
+    input.addEventListener('input', formatInput);
+    input.addEventListener('compositionend', formatInput);
+    if (selectOnFocus) input.addEventListener('focus', () => input.select());
+    setValue(value);
+    return { box, input, setValue };
+  }
+
   function parseSignedInt(raw, errMsg) {
-    const trimmed = String(raw || '').trim();
+    const trimmed = String(raw || '').trim().replace(/,/g, '');
     if (!/^-?\d+$/.test(trimmed)) throw new Error(errMsg);
     const val = Number(trimmed);
     if (!Number.isSafeInteger(val)) throw new Error(errMsg);
@@ -1977,7 +2046,7 @@
   }
 
   function parsePositiveAmount(raw) {
-    const trimmed = String(raw || '').trim();
+    const trimmed = String(raw || '').trim().replace(/,/g, '');
     if (!/^\d+$/.test(trimmed)) throw new Error('1원 이상인 금액을 입력해 주세요.');
     const val = Number(trimmed);
     if (!L.isIntInRange(val, 1, L.MAX_AMOUNT)) throw new Error('1원 이상인 금액을 입력해 주세요.');
@@ -2295,23 +2364,19 @@
       }
     }
 
-    let end = existing ? existing.end : L.minDate(L.LAST_DATE, L.addDays(start, 29));
+    let end = existing ? existing.end : L.defaultPeriodEnd(start);
 
     function suggestedMonth(dateIso) {
       const { d } = L.parseDateParts(dateIso);
-      return L.yearMonthFromDate(d >= 25 ? L.addDays(dateIso, 7) : dateIso);
+      const month = L.yearMonthFromDate(dateIso);
+      return d + 7 > L.daysInMonth(month) && d >= 25 ? L.nextYearMonth(month) : month;
     }
 
     let month = existing ? existing.month : suggestedMonth(start);
     let monthPicked = Boolean(existing);
     let defaultCarry = existing ? existing.carry : L.carryFor(state.ledger, start, today);
 
-    const carryInput = el('input', {
-      type: 'number',
-      className: 'field-input',
-      value: String(defaultCarry),
-    });
-    carryInput.addEventListener('focus', () => carryInput.select());
+    const carryInput = createAmountInput({ value: defaultCarry, allowNegative: true, selectOnFocus: true });
 
     const startInput = el('input', {
       type: 'date',
@@ -2325,8 +2390,8 @@
       if (existing) return;
       try {
         const revised = L.carryFor(state.ledger, newStart, today);
-        if (carryInput.value.trim() === String(defaultCarry)) {
-          carryInput.value = String(revised);
+        if (carryInput.input.value.replace(/,/g, '') === String(defaultCarry)) {
+          carryInput.setValue(revised);
         }
         defaultCarry = revised;
       } catch (_) {
@@ -2389,7 +2454,7 @@
     const startHint = !existing
       ? el('div', {
           className: 'field-hint',
-          text: '기본 기간은 시작일로부터 30일이며, 생성 후 기간 수정에서 늘리거나 줄일 수 있어요.',
+          text: '1일에 시작하면 해당 월 말일까지, 그 외에는 다음 달의 시작일 전날까지예요. 다음 달에 해당 날짜가 없으면 말일까지로 정해지며, 생성 후 기간 수정에서 조정할 수 있어요.',
         })
       : null;
 
@@ -2449,7 +2514,7 @@
       updatePeriodMeta();
     }
 
-    bodyNodes.push(fieldGroup('전월 이월금', carryInput));
+    bodyNodes.push(fieldGroup('전월 이월금', carryInput.box));
 
     // Item 3: Only direct previous period (when nextPeriod exists) can optionally sync carry
     if (existing && nextPeriod) {
@@ -2540,7 +2605,7 @@
       onPositive: () => {
         if (!startInput.value) throw new Error('올바른 시작일을 선택해 주세요.');
         start = startInput.value;
-        const carryValue = parseSignedInt(carryInput.value, '전월 이월금을 입력해 주세요.');
+        const carryValue = parseSignedInt(carryInput.input.value, '전월 이월금을 입력해 주세요.');
         if (!existing) {
           const next = L.startPeriod(state.ledger, month, titleInput.value, start, carryValue, today);
           const created = next.periods.find((p) => p.month === month);
@@ -2585,40 +2650,29 @@
   }
 
   function openCarryDialog(period) {
-    const carryInput = el('input', {
-      type: 'number',
-      className: 'field-input',
-      value: String(period.carry),
-    });
-    carryInput.addEventListener('focus', () => carryInput.select());
+    const carryInput = createAmountInput({ value: period.carry, allowNegative: true, selectOnFocus: true });
 
     openModal({
       title: '전월 이월금 수정',
       bodyNodes: [
         el('div', { className: 'modal-note', text: `${L.monthLabel(period.month)} · ${period.title}` }),
-        fieldGroup('전월 이월금', carryInput),
+        fieldGroup('전월 이월금', carryInput.box),
       ],
       onPositive: () => {
-        const value = parseSignedInt(carryInput.value, '전월 이월금을 입력해 주세요.');
+        const value = parseSignedInt(carryInput.input.value, '전월 이월금을 입력해 주세요.');
         commit(L.updateCarry(state.ledger, period.id, value));
       },
     });
   }
 
   function openBudgetDialog() {
-    const costInput = el('input', {
-      type: 'number',
-      inputmode: 'numeric',
-      className: 'field-input',
-      value: String(state.ledger.spendBudget),
-    });
-    costInput.addEventListener('focus', () => costInput.select());
+    const costInput = createAmountInput({ value: state.ledger.spendBudget, selectOnFocus: true });
 
     openModal({
       title: '소비 1회 예산 관리',
-      bodyNodes: [fieldGroup('소비 1회 예산', costInput)],
+      bodyNodes: [fieldGroup('소비 1회 예산', costInput.box)],
       onPositive: () => {
-        const value = parsePositiveAmount(costInput.value);
+        const value = parsePositiveAmount(costInput.input.value);
         commit({ ...state.ledger, spendBudget: value });
       },
     });
@@ -2656,11 +2710,49 @@
     };
   }
 
+  function ruleSyncPeriodLabel(periods) {
+    const month = L.monthLabel(periods[0].month);
+    return periods.length > 1 ? `현재 및 이후 관리 월(${month} 외 ${periods.length - 1}개)` : `현재 관리 월(${month})`;
+  }
+
+  function ruleSaveMessage(rule, before, after, targetPeriod, today) {
+    const saved = `'${rule.name}' 일정을 저장했어요.`;
+    if (!targetPeriod) return saved;
+    const periods = L.ruleSyncPeriods(after, targetPeriod.id);
+    const fields = ['date', 'due', 'amount', 'name', 'account', 'kind', 'unconfirmed'];
+    const applied = [];
+    let hasUpcoming = false;
+    for (const period of periods) {
+      const oldEntries = before.periods.find((p) => p.id === period.id).entries;
+      const previous = new Map(oldEntries.filter((e) => e.ruleId === rule.id).map((e) => [e.id, e]));
+      const matching = period.entries.filter((e) => e.ruleId === rule.id);
+      hasUpcoming ||= matching.some((e) => e.date >= today || e.unconfirmed);
+      const changed = matching.filter((e) => {
+        const old = previous.get(e.id);
+        return !old || fields.some((field) => e[field] !== old[field]);
+      });
+      if (changed.length) applied.push({ period, changed });
+    }
+    if (applied.length > 1) return `'${rule.name}' 일정을 관리 월 ${applied.length}곳에 반영했어요.`;
+    if (!applied.length) {
+      return hasUpcoming ? saved : `${saved} 적용할 날짜가 없어 새 관리 월부터 반영돼요.`;
+    }
+    const { period, changed } = applied[0];
+    const month = L.monthLabel(period.month);
+    if (changed.length > 1) return `'${rule.name}' 일정을 ${month} 관리 월에 ${changed.length}건 반영했어요.`;
+    const { date, kind } = changed[0];
+    const when = date > today ? `${L.shortDate(date)}(예정)` : date === today ? `오늘(${L.shortDate(date)})` : L.shortDate(date);
+    return `${month} 관리 월 ${when} ${L.Kind.label(kind)}에 '${rule.name}' 일정을 반영했어요.`;
+  }
+
   function openRuleDialog(rule) {
     const today = L.seoulToday();
     const targetPeriod = getSyncTargetPeriod();
+    const syncPeriods = targetPeriod ? L.ruleSyncPeriods(state.ledger, targetPeriod.id) : [];
     let kind = rule ? rule.kind : L.Kind.EXPENSE;
-    let day = rule ? rule.day : L.parseDateParts(today).d;
+    const tomorrow = today < L.LAST_DATE ? L.addDays(today, 1) : today;
+    const suggestedDate = targetPeriod ? L.clampDate(tomorrow, targetPeriod.start, targetPeriod.end) : tomorrow;
+    let day = rule ? rule.day : L.parseDateParts(suggestedDate).d;
     let holidayShift = rule ? L.normalizeHolidayShift(rule) : L.HolidayShift.NONE;
 
     const HOLIDAY_SHIFT_OPTIONS = [
@@ -2752,20 +2844,18 @@
       holidayShiftBtn.disabled = isAllowance;
       holidayShiftBtn.textContent = isAllowance ? '관리 월 시작일 기준' : L.HolidayShift.label(holidayShift);
       if (targetPeriod) {
+        const label = ruleSyncPeriodLabel(syncPeriods);
         applyCurrentLabel.textContent = isAllowance
-          ? `현재 관리 월(${L.monthLabel(targetPeriod.month)} · 시작일 ${L.shortDate(targetPeriod.start)})에도 바로 반영`
-          : `현재 관리 월(${L.monthLabel(targetPeriod.month)})의 예정 거래에도 바로 반영`;
+          ? `${label}의 시작일에도 바로 반영`
+          : `${label}의 예정 거래에도 바로 반영`;
       }
     }
 
     allowanceCheck.addEventListener('change', updateDayUi);
     updateDayUi();
 
-    const amountInput = el('input', {
-      type: 'number',
-      inputmode: 'numeric',
-      className: 'field-input',
-      value: rule ? String(rule.amount) : '',
+    const amountInput = createAmountInput({
+      value: rule?.amount,
       placeholder: '예상 금액 (원)',
     });
 
@@ -2895,7 +2985,7 @@
         variableRow,
         fieldGroup('매월 예정일', dayBtn),
         holidayShiftGroup,
-        fieldGroup('예상 금액', amountInput),
+        fieldGroup('예상 금액', amountInput.box),
         extraAccordion.el,
         applyCurrentRow,
       ],
@@ -2910,7 +3000,7 @@
           name: title,
           kind,
           day,
-          amount: parsePositiveAmount(amountInput.value),
+          amount: parsePositiveAmount(amountInput.input.value),
           account: accountInput.value.trim(),
           variable: variableCheck.checked,
           holidayShift: resolvedShift,
@@ -2918,20 +3008,12 @@
           notify: isExpense ? notifyCheck.checked : false,
         };
         const applyToCurrent = Boolean(targetPeriod && applyCurrentCheck.checked);
-        commit(
-          L.saveRule(
-            state.ledger,
-            updatedRule,
-            allowanceCheck.checked,
-            today,
-            applyToCurrent,
-            targetPeriod ? targetPeriod.id : null
-          )
+        const before = state.ledger;
+        const next = L.saveRule(
+          before, updatedRule, allowanceCheck.checked, today, applyToCurrent, targetPeriod?.id
         );
-        if (allowanceCheck.checked && applyToCurrent && targetPeriod) {
-          const suffix = targetPeriod.start > today ? '예정 수입으로 반영했어요.' : '수입으로 반영했어요.';
-          showToast(`${L.monthLabel(targetPeriod.month)} 시작일(${L.shortDate(targetPeriod.start)}) ${suffix}`);
-        }
+        commit(next);
+        showToast(ruleSaveMessage(updatedRule, before, next, applyToCurrent ? targetPeriod : null, today));
       },
     });
   }
@@ -2963,13 +3045,7 @@
         })
       : null;
 
-    const amountInput = el('input', {
-      type: 'number',
-      inputmode: 'numeric',
-      className: 'field-input',
-      value: entry ? String(entry.amount) : draft?.amount ?? '',
-    });
-    amountInput.addEventListener('focus', () => amountInput.select());
+    const amountInput = createAmountInput({ value: entry?.amount ?? draft?.amount, selectOnFocus: true });
 
     const memoInput = el('input', {
       type: 'text',
@@ -2995,7 +3071,7 @@
           '일반 지출',
           (idx) => {
             prepaid = idx >= 0 ? candidates[idx] : null;
-            if (!draft) amountInput.value = prepaid ? String(prepaid.amount) : '';
+            if (!draft) amountInput.setValue(prepaid?.amount);
             prepayBtn.textContent = prepaid ? `고정비 미리 결제 · ${prepaid.name}` : '고정비 미리 결제';
           }
         );
@@ -3008,7 +3084,7 @@
       if (prepaid && (!visible || date >= prepaid.date)) {
         prepaid = null;
         prepayBtn.textContent = '고정비 미리 결제';
-        if (!draft) amountInput.value = '';
+        if (!draft) amountInput.setValue('');
       }
     }
 
@@ -3029,7 +3105,7 @@
           text: `${L.shortDate(entry.date)} · ${entry.name}${entry.account ? ` · ${entry.account}` : ''}`,
         })
       );
-      bodyNodes.push(fieldGroup('실제 결제 금액', amountInput));
+      bodyNodes.push(fieldGroup('실제 결제 금액', amountInput.box));
       bodyNodes.push(fieldGroup('메모', memoInput));
     } else {
       if (dayIso && !entry && !draft) {
@@ -3093,7 +3169,7 @@
       }
 
       if (!entry) bodyNodes.push(prepayBtn);
-      bodyNodes.push(fieldGroup('금액', amountInput));
+      bodyNodes.push(fieldGroup('금액', amountInput.box));
       if (fixed) {
         const entryExtra = createAccordion('추가 옵션', [fieldGroup('입출금 계좌', accountInput)]);
         const syncEntryExtra = () => {
@@ -3124,7 +3200,7 @@
         if (!kind) throw new Error('거래 유형을 선택해 주세요.');
         if (draft && !dateInput.value) throw new Error('날짜를 선택해 주세요.');
         if (dateInput && dateInput.value) date = dateInput.value;
-        const value = parsePositiveAmount(amountInput.value);
+        const value = parsePositiveAmount(amountInput.input.value);
         const memoText = memoInput.value.trim();
         let updated;
         if (prepaid) {

@@ -379,7 +379,8 @@ class MainActivity : Activity() {
         fun saveLedger(json: String): Boolean = synchronized(store) {
             val decoded = try {
                 decodeBackup(JSONObject(json)).also(store::save)
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                Log.e("JokjebiStore", "saveLedger failed (${e.javaClass.simpleName})")
                 return@synchronized false
             }
             try {

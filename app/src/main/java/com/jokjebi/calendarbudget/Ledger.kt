@@ -128,6 +128,14 @@ internal fun effectiveDueDate(rule: Rule, month: YearMonth): Pair<LocalDate, Loc
     return due to date
 }
 
+internal fun defaultPeriodEnd(start: LocalDate): LocalDate {
+    val month = YearMonth.from(start)
+    if (start.dayOfMonth == 1) return month.atEndOfMonth()
+    if (month == YearMonth.from(LAST_DATE)) return LAST_DATE
+    val next = month.plusMonths(1)
+    return next.atDay(minOf(start.dayOfMonth - 1, next.lengthOfMonth()))
+}
+
 internal enum class Kind(val label: String) {
     EXPENSE("지출"), INCOME("수입")
 }
@@ -246,7 +254,7 @@ internal data class Ledger(
         val prevIndex = periods.indexOfLast { it.start < start }
         val previous = periods.getOrNull(prevIndex)
         val nextExisting = periods.getOrNull(prevIndex + 1)
-        val defaultEnd = minOf(LAST_DATE, start.plusDays(29))
+        val defaultEnd = defaultPeriodEnd(start)
         val end = nextExisting?.let { minOf(defaultEnd, it.start.minusDays(1)) } ?: defaultEnd
         require(end >= start) { "다음 관리 월과 날짜가 겹쳐요." }
 
@@ -374,120 +382,86 @@ internal data class Ledger(
         }
         val result = copy(rules = updated, allowanceId = picked)
         if (!shouldApply) return result
-        val current = (targetPeriodId?.let { tid -> result.periods.firstOrNull { it.id == tid } }) ?: result.latest ?: return result
-        val otherPeriods = result.periods.filterNot { it.id == current.id }
+        val target = periods.firstOrNull { it.id == targetPeriodId } ?: latest ?: return result
+        val targets = periods.filter { it.id == target.id || it.start > target.end }
+        val targetIds = targets.map { it.id }.toSet()
+        val oldGlobalRule = rules.firstOrNull { it.id == normalized.id }
+        val moved = mutableMapOf<String, MutableList<Entry>>()
+        fun updateDetails(entry: Entry) = entry.copy(
+            name = normalized.name,
+            kind = normalized.kind,
+            amount = normalized.amount,
+            account = normalized.account,
+            unconfirmed = normalized.variable,
+        )
 
-        val oldRule = current.rules.firstOrNull { it.id == normalized.id } ?: rules.firstOrNull { it.id == normalized.id }
-        val updatedPeriodRules = if (current.rules.any { it.id == normalized.id }) {
-            current.rules.map { if (it.id == normalized.id) normalized else it }
-        } else {
-            current.rules + normalized
-        }
-        val wasPeriodAllowance = current.allowanceId == normalized.id
-        val nextAllowanceId = when {
-            isAllowanceRule -> normalized.id
-            wasPeriodAllowance -> null
-            else -> current.allowanceId
-        }
-        var hasStartAllowance = false
-        val updatedEntries = buildList {
-            for (e in current.entries) {
-                if (e.ruleId != normalized.id) {
-                    add(e)
+        val updatedPeriods = periods.map { period ->
+            if (period.id !in targetIds) return@map period
+            val oldRule = period.rules.firstOrNull { it.id == normalized.id }
+            val previousRule = oldRule ?: oldGlobalRule
+            val scheduleChanged = previousRule == null || previousRule.day != normalized.day ||
+                previousRule.effectiveHolidayShift != resolvedShift
+            val wasAllowance = period.allowanceId == normalized.id
+            val updatedEntries = mutableListOf<Entry>()
+            for (entry in period.entries) {
+                if (entry.ruleId != normalized.id) {
+                    updatedEntries.add(entry)
                     continue
                 }
-                val isStartAllowance = e.date == current.start && e.due == null
-                if (normalized.id == nextAllowanceId) {
-                    if (isStartAllowance) {
-                        hasStartAllowance = true
-                        add(e.copy(
-                            name = normalized.name,
-                            kind = normalized.kind,
-                            amount = normalized.amount,
-                            account = normalized.account,
-                            unconfirmed = normalized.variable,
-                        ))
-                        continue
-                    }
-                    if (e.due != null) {
-                        continue
-                    }
-                    if (e.date <= today && !e.unconfirmed) {
-                        add(e)
-                        continue
-                    }
-                    add(e.copy(
-                        name = normalized.name,
-                        kind = normalized.kind,
-                        amount = normalized.amount,
-                        account = normalized.account,
-                        unconfirmed = normalized.variable,
-                    ))
+                val isStartAllowance = entry.due == null && entry.date == period.start
+                if (isStartAllowance && (wasAllowance || isAllowanceRule)) {
+                    if (isAllowanceRule) updatedEntries.add(updateDetails(entry))
                     continue
                 }
+                if (entry.date < today && !entry.unconfirmed) {
+                    updatedEntries.add(entry)
+                    continue
+                }
+                if (entry.due == null || (!isAllowanceRule && !scheduleChanged)) {
+                    updatedEntries.add(updateDetails(entry))
+                    continue
+                }
+                if (isAllowanceRule) continue
 
-                if (wasPeriodAllowance && isStartAllowance) {
-                    continue
-                }
-
-                if (e.date <= today && !e.unconfirmed) {
-                    add(e)
-                    continue
-                }
-                var nextDate = e.date
-                var nextDue = e.due
-                var dropped = false
-                if (e.due != null) {
-                    val ym = YearMonth.from(e.due)
-                    val (_, oldAutoDate) = if (oldRule != null) effectiveDueDate(oldRule, ym) else (e.due to e.due)
-                    val (newAutoDue, newAutoDate) = effectiveDueDate(normalized, ym)
-                    if (e.date == oldAutoDate || e.date == e.due) {
-                        if (newAutoDate in current.start..current.end) {
-                            nextDate = newAutoDate
-                            nextDue = newAutoDue
-                        } else {
-                            dropped = true
-                        }
-                    }
-                }
-                if (!dropped) {
-                    add(e.copy(
-                        name = normalized.name,
-                        kind = normalized.kind,
-                        amount = normalized.amount,
-                        account = normalized.account,
-                        date = nextDate,
-                        due = nextDue,
-                        unconfirmed = normalized.variable,
-                    ))
+                val (due, date) = effectiveDueDate(normalized, YearMonth.from(entry.due))
+                val destination = targets.firstOrNull { date in it.start..it.end } ?: continue
+                val retimed = updateDetails(entry).copy(due = due, date = date)
+                if (destination.id == period.id) {
+                    updatedEntries.add(retimed)
+                } else {
+                    moved.getOrPut(destination.id) { mutableListOf() }.add(retimed)
                 }
             }
-            if (normalized.id == nextAllowanceId && !hasStartAllowance) {
-                add(Entry(
-                    id = newId(),
-                    name = normalized.name,
-                    kind = normalized.kind,
-                    amount = normalized.amount,
-                    date = current.start,
-                    account = normalized.account,
-                    ruleId = normalized.id,
-                    due = null,
-                    memo = "",
-                    unconfirmed = normalized.variable,
+            if (isAllowanceRule && updatedEntries.none { it.ruleId == normalized.id }) {
+                updatedEntries.add(Entry(
+                    newId(), normalized.name, normalized.kind, normalized.amount, period.start, normalized.account,
+                    normalized.id, unconfirmed = normalized.variable,
                 ))
             }
+            period.copy(
+                entries = updatedEntries,
+                rules = if (oldRule == null) period.rules + normalized
+                    else period.rules.map { if (it.id == normalized.id) normalized else it },
+                allowanceId = when {
+                    isAllowanceRule -> normalized.id
+                    wasAllowance -> null
+                    else -> period.allowanceId
+                },
+                skippedOccurrences = period.skippedOccurrences.filterNot { it.startsWith("${normalized.id}|") },
+            )
+        }.map { period ->
+            moved[period.id]?.let { period.copy(entries = period.entries + it) } ?: period
+        }.toMutableList()
+
+        // Use the final positions of existing occurrences before filling any newly eligible dates.
+        for (i in updatedPeriods.indices) {
+            val period = updatedPeriods[i]
+            if (period.id !in targetIds || isAllowanceRule) continue
+            val others = updatedPeriods.filterNot { it.id == period.id }
+            val seeded = seed(period.copy(rules = listOf(normalized)), period.start, period.end, others)
+            updatedPeriods[i] = period.copy(entries = seeded.entries)
         }
-        var nextCurrent = current.copy(
-            rules = updatedPeriodRules,
-            allowanceId = nextAllowanceId,
-            entries = updatedEntries,
-        )
-        if (normalized.id != nextAllowanceId) {
-            val from = maxOf(nextCurrent.start, today)
-            val seeded = seed(nextCurrent.copy(rules = listOf(normalized)), from, nextCurrent.end, otherPeriods)
-            nextCurrent = nextCurrent.copy(entries = seeded.entries)
-        }
-        return result.replace(nextCurrent)
+        return result.copy(periods = updatedPeriods)
     }
 
     fun deleteRule(ruleId: String, periodId: String? = null, deleteEntries: Boolean = false): Ledger {
