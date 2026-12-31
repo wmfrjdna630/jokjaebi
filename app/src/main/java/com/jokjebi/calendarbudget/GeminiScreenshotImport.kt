@@ -27,7 +27,7 @@ private const val MODEL = "model"
 
 internal val GEMINI_API_KEY_REGEX = Regex("[a-zA-Z0-9._~+/=-]{1,512}")
 
-internal class GeminiScreenshotImport(private val context: Context) {
+internal class GeminiScreenshotImport(private val context: Context, private val cloud: CloudSync) {
     private val settings = context.getSharedPreferences("gemini_screenshot_import", Context.MODE_PRIVATE)
     private val validModel = Regex("[a-zA-Z0-9][a-zA-Z0-9._-]{0,119}")
     private val validKey = GEMINI_API_KEY_REGEX
@@ -55,18 +55,27 @@ internal class GeminiScreenshotImport(private val context: Context) {
             fail("사진을 최대 ${MAX_IMPORT_IMAGES}장까지 선택해 주세요.")
         }
         if (prompt.isBlank() || prompt.length > 8_000 || schema.length > 8_000) fail("인식 요청 형식을 확인해 주세요.")
+        val encodedImages = images.mapIndexed { index, uri ->
+            if (Thread.currentThread().isInterrupted) fail("사진 인식이 중단됐어요.")
+            try {
+                jpegData(uri)
+            } catch (_: Exception) {
+                fail("${index + 1}번째 사진을 열지 못했어요. 사진을 다시 선택해 주세요.")
+            }
+        }
+        if (!BuildConfig.IS_TEST_ENV) {
+            val mode = JSONObject(schema).getJSONObject("properties").getJSONObject("mode").getJSONArray("enum").getString(0)
+            if (encodedImages.sumOf { it.length } > 11_999_000) fail("사진 용량이 너무 커요. 나눠서 인식해 주세요.")
+            val response = cloud.perform("vision", JSONObject().put("mode", mode).put("images", JSONArray(encodedImages)).toString())
+            if (response.has("error")) fail(response.getString("message"))
+            return response.toString()
+        }
         val config = settings.all
         val key = config[KEY] as? String ?: fail("Gemini API 키를 먼저 등록해 주세요.")
         val model = config[MODEL] as? String ?: DEFAULT_GEMINI_MODEL
         if (!validModel.matches(model) || !validKey.matches(key)) fail("Gemini API 키와 모델 설정을 확인해 주세요.")
         val parts = JSONArray().put(JSONObject().put("text", prompt))
-        images.forEachIndexed { index, uri ->
-            if (Thread.currentThread().isInterrupted) fail("사진 인식이 중단됐어요.")
-            val encoded = try {
-                jpegData(uri)
-            } catch (_: Exception) {
-                fail("${index + 1}번째 사진을 열지 못했어요. 사진을 다시 선택해 주세요.")
-            }
+        encodedImages.forEach { encoded ->
             parts.put(JSONObject().put("inlineData", JSONObject().put("mimeType", "image/jpeg").put("data", encoded)))
         }
         val payload = JSONObject()

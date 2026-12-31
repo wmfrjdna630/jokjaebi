@@ -24,9 +24,10 @@ internal class CloudSync(context: Context) {
 
     fun settings(): String = runCatching {
         val config = readCredentials()
-        JSONObject().put("connected", config != null).put("url", config?.origin ?: DEFAULT_ORIGIN).toString()
+        JSONObject().put("connected", config != null).put("url", config?.origin ?: DEFAULT_ORIGIN)
+            .put("managed", !BuildConfig.IS_TEST_ENV).toString()
     }.getOrElse {
-        JSONObject().put("connected", false).put("url", DEFAULT_ORIGIN)
+        JSONObject().put("connected", false).put("url", DEFAULT_ORIGIN).put("managed", !BuildConfig.IS_TEST_ENV)
             .put("error", "클라우드 인증 정보를 읽지 못했어요. 새 연결 코드를 발급해 주세요.").toString()
     }
 
@@ -42,7 +43,22 @@ internal class CloudSync(context: Context) {
 
     fun perform(action: String, raw: String): JSONObject = try {
         val data = JSONObject(raw)
-        if (action == "pair") {
+        if (BuildConfig.IS_ADMIN_APP && action in setOf("dashboard", "users", "ai-config")) {
+            val owner = data.remove("owner") as? String ?: fail("관리자 인증이 필요해요.")
+            if (!Regex("[A-Za-z0-9_+=/-]{32,128}").matches(owner)) fail("관리자 인증값을 확인해 주세요.")
+            request(DEFAULT_ORIGIN, "/api/admin/$action", data, owner)
+        } else if (action == "public") {
+            request(DEFAULT_ORIGIN, "/api/public", JSONObject())
+        } else if (action == "apply" && !BuildConfig.IS_TEST_ENV && readCredentials() == null) {
+            val result = request(DEFAULT_ORIGIN, "/api/register", data)
+            val token = result.remove("token") as? String ?: fail("기기 등록에 실패했어요.")
+            if (!TOKEN.matches(token)) fail("기기 인증 정보를 확인해 주세요.")
+            synchronized(this) {
+                state.delete()
+                writeCredentials(Config(DEFAULT_ORIGIN, token))
+            }
+            result
+        } else if (action == "pair" && BuildConfig.IS_TEST_ENV) {
             if (runCatching { readCredentials() }.getOrNull() != null) fail("이미 연결된 계정이 있어요.")
             val origin = normalizeOrigin(data.optString("url"))
             val code = data.optString("code").trim()
@@ -57,7 +73,11 @@ internal class CloudSync(context: Context) {
             JSONObject().put("url", origin)
         } else {
             val config = readCredentials() ?: fail("클라우드 계정을 먼저 연결해 주세요.")
+            if (!BuildConfig.IS_TEST_ENV && config.origin != DEFAULT_ORIGIN) fail("공식 서버 연결을 확인해 주세요.")
             val path = when (action) {
+                "status" -> "/api/status"
+                "apply" -> "/api/apply"
+                "vision" -> "/api/vision/analyze"
                 "pull" -> "/api/sync/pull"
                 "push" -> "/api/sync/push"
                 "rollback" -> "/api/sync/rollback"
@@ -151,7 +171,7 @@ internal class CloudSync(context: Context) {
             val bytes = data.toString().toByteArray(Charsets.UTF_8)
             connection.requestMethod = "POST"
             connection.connectTimeout = 12_000
-            connection.readTimeout = 20_000
+            connection.readTimeout = if (path == "/api/vision/analyze") 95_000 else 20_000
             connection.instanceFollowRedirects = false
             connection.doOutput = true
             connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")

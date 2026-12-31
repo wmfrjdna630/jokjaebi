@@ -15,6 +15,8 @@
   const supportsImageImport = typeof bridge?.analyzeBatchImages === 'function';
   const isTestBuild = Boolean(isAndroidApp && typeof bridge.isTestBuild === 'function' && bridge.isTestBuild());
 
+  const isAdmin = Boolean(bridge?.isAdminBuild?.());
+  const managed = isAndroidApp && !isTestBuild;
   const state = {
     ledger: L.createEmptyLedger(),
     page: 'CALENDAR',
@@ -47,7 +49,10 @@
       }
     },
     notice: showToast,
-    changed: () => render(captureScroll()),
+    changed: () => {
+      render(captureScroll());
+      batchDialog?.refresh();
+    },
   });
 
   const els = {
@@ -66,13 +71,13 @@
   if (!isAndroidApp) {
     document.body.classList.add('is-desktop-shell');
   }
-  if (isTestBuild) {
+  if (isTestBuild || isAdmin) {
     document.body.classList.add('is-test-build');
     const badge = document.createElement('span');
     badge.className = 'env-badge';
-    badge.textContent = 'TEST';
+    badge.textContent = isAdmin ? '관리자' : 'TEST';
     els.brandBtn.appendChild(badge);
-    els.brandBtn.setAttribute('aria-label', '족제비 가계부 테스트용, 달력으로 이동');
+    els.brandBtn.setAttribute('aria-label', isAdmin ? '족제비 가계부 관리자, 달력으로 이동' : '족제비 가계부 테스트용, 달력으로 이동');
   }
 
   function loadDismissedBanners() {
@@ -304,6 +309,12 @@
 
     if (state.loadError) {
       els.pageBody.appendChild(el('div', { className: 'error-banner', text: state.loadError }));
+    }
+    if (managed && cloud) {
+      const remote = cloud.snapshot().remote;
+      const lines = [remote.notice, remote.maintenance && '서버 점검 중 · 기기에는 계속 기록할 수 있어요.',
+        remote.minVersion > bridge.versionCode() && '최신 앱으로 업데이트해 주세요.'].filter(Boolean);
+      if (lines.length) els.pageBody.appendChild(el('aside', { className: 'panel service-notice', role: 'status', text: lines.join('\n') }));
     }
     const cloudBanner = renderCloudBanner();
     if (cloudBanner) els.pageBody.appendChild(cloudBanner);
@@ -1187,6 +1198,8 @@
 
   function renderSettings() {
     els.pageBody.appendChild(el('h1', { className: 'heading-lg', text: '설정' }));
+    if (isAdmin) els.pageBody.appendChild(el('button', { className: 'btn btn-primary btn-full mt-12',
+      type: 'button', text: '관리자 운영 · 승인함', onClick: openAdmin }));
     if (cloud) els.pageBody.appendChild(renderCloudSettings());
 
     // Item 3 (Plan A) & Item 4: Period card list with direct 달력 / 엑셀 buttons
@@ -1319,7 +1332,7 @@
     els.pageBody.appendChild(reminderPanel);
 
     if (supportsAutoDetect) els.pageBody.appendChild(renderAutoDetectSettings());
-    if (supportsImageImport) {
+    if (isTestBuild && supportsImageImport) {
       els.pageBody.appendChild(el('section', { className: 'panel mt-12' }, [
         el('div', { className: 'row-between' }, [
           el('h2', { className: 'heading-md', text: 'Gemini 캡처 인식' }),
@@ -1369,8 +1382,8 @@
 
   function renderCloudBanner() {
     if (!cloud) return null;
-    const { connected, history, seen } = cloud.snapshot();
-    if (!connected) return null;
+    const { syncEnabled, history, seen } = cloud.snapshot();
+    if (!syncEnabled) return null;
     const unread = history.filter((item) => item.revertedAt === null && item.revision > seen);
     const latest = unread[0];
     if (!latest) return null;
@@ -1396,13 +1409,82 @@
     ]);
   }
 
+  let loadingAdmin = false;
+  function openAdmin() {
+    if (!isAdmin || loadingAdmin) return;
+    if (global.JokjebiAdmin) {
+      global.JokjebiAdmin({ el, cloud, openModal, openConfirmDialog, closeAllModals, showToast,
+        field: batchField, select: batchSelect });
+      return;
+    }
+    loadingAdmin = true;
+    const script = el('script', { src: 'admin.js',
+      onLoad: () => { loadingAdmin = false; openAdmin(); },
+      onError: () => { loadingAdmin = false; showToast('관리자 화면을 열지 못했어요.'); },
+    });
+    document.head.appendChild(script);
+  }
+
+  const services = { vision: '사진 인식', cloud: '클라우드 동기화', dots: '닷츠 연동' };
+  function openApplication(service, remote) {
+    const nickname = el('input', { className: 'field-input', maxlength: 25, value: remote.nickname || '', autocomplete: 'off' });
+    const memo = el('input', { className: 'field-input', maxlength: 100, placeholder: '선택 사항' });
+    const message = service === 'vision'
+      ? '인식할 때 선택한 사진을 서버를 거쳐 Google Gemini로 전송해요. 사진 신청만으로는 가계부가 동기화되지 않아요.'
+      : '승인 후 이 기기의 가계부를 서버에 저장하고 양방향으로 동기화해요.' +
+        (service === 'dots' ? ' 클라우드도 함께 신청하며, ChatGPT 연결은 승인 후 별도 동의가 필요해요.' : '');
+    openModal({
+      title: services[service] + ' 신청', positive: '동의하고 신청',
+      bodyNodes: [el('p', { text: message }), batchField('별명', nickname), batchField('관리자에게 보낼 메모', memo),
+        el('div', { className: 'field-hint', text: '별명과 메모는 관리자에게 보여요. 계좌번호 등 개인정보는 적지 마세요.' })],
+      onPositive: () => {
+        if (!nickname.value.trim()) throw new Error('별명을 입력해 주세요.');
+        cloud.apply(nickname.value.trim(), memo.value.trim(), service);
+      },
+    });
+  }
+
+  function renderApplications(panel, { remote, connected, busy }) {
+    const labels = { none: '미신청', pending: '승인 대기 중', approved: '승인됨', denied: '거절됨' };
+    const box = el('div', { className: 'settings-stack service-access' });
+    if (remote.id) box.appendChild(el('div', { className: 'muted-text', text: `${remote.nickname || '기존 계정'} · ${remote.id}` }));
+    if (remote.blocked) box.appendChild(el('strong', { text: '이 계정은 이용이 제한됐어요.' }));
+    else if (!connected || remote.id) {
+      for (const [key, label] of Object.entries(services)) {
+        const value = remote[key] || 'none';
+        const canApply = value === 'none' || value === 'denied';
+        const status = key === 'vision' && value === 'approved' && !remote.visionReady ? '일시 중지' : labels[value];
+        box.appendChild(el('div', { className: 'setting-row' }, [
+          el('div', {}, [el('strong', { text: label }), el('div', { className: 'muted-text', text: status })]),
+          canApply && cloudButton(value === 'denied' ? '재신청' : '신청', () => openApplication(key, remote),
+            busy || (key !== 'vision' && !!state.loadError)),
+        ]));
+      }
+    }
+    if (remote.dots === 'approved') {
+      box.appendChild(el('p', { className: 'field-hint', text: '닷츠는 연결 코드를 발급한 뒤 ChatGPT에서 연결을 승인해 주세요.' }));
+      box.appendChild(cloudButton('닷츠 세션 해제', () => openConfirmDialog('닷츠 세션 해제',
+        '모든 닷츠 연결을 끊을까요? 다시 연결하려면 새 코드를 발급하세요.', '해제', () => cloud.revokeDots()), busy));
+    }
+    box.appendChild(el('div', { className: 'period-card-actions' }, [
+      cloudButton('상태 새로고침', cloud.refresh, busy),
+      connected && cloudButton('이 기기 연결 해제', () => openConfirmDialog('기기 연결 해제',
+        '사진·동기화 신청과 연결 정보를 이 기기에서 지워요. 다시 신청하면 새 계정이 생겨요. 서버 기록과 기존 닷츠 세션은 유지돼요.',
+        '연결 해제', () => cloud.disconnect(), true), busy),
+    ]));
+    panel.appendChild(box);
+  }
+
   function renderCloudSettings() {
     const config = cloud.snapshot();
     const panel = el('section', { className: 'panel mt-12', 'aria-label': '클라우드 동기화 설정' }, [
-      el('h2', { className: 'heading-md', text: '클라우드 동기화 / 닷츠 연동' }),
+      el('h2', { className: 'heading-md', text: managed ? '사진 인식 · 클라우드 · 닷츠' : '클라우드 동기화 / 닷츠 연동' }),
     ]);
     if (config.status) panel.appendChild(el('p', { className: 'muted-text', role: 'status', text: config.status }));
-    if (!config.connected) {
+    if (managed) {
+      renderApplications(panel, config);
+      if (!config.syncEnabled) return panel;
+    } else if (!config.connected) {
       const server = el('input', { type: 'url', value: config.url, autocomplete: 'off', spellcheck: 'false' });
       const code = el('input', { type: 'password', maxlength: '64', autocomplete: 'off' });
       panel.appendChild(el('form', {
@@ -1421,13 +1503,13 @@
     }
     const syncTime = config.lastSync ? new Date(config.lastSync).toLocaleString('ko-KR') : '첫 동기화 대기 중';
     panel.appendChild(el('div', { className: 'settings-stack mt-8' }, [
-      el('div', { className: 'muted-text', text: config.url }),
+      !managed && el('div', { className: 'muted-text', text: config.url }),
       el('div', { className: 'muted-text', text: `최근 동기화 · ${syncTime}` }),
       el('div', { className: 'period-card-actions' }, [
         cloudButton('지금 동기화', () => cloud.schedule(0), config.busy || Boolean(state.loadError)),
-        cloudButton('닷츠 연결 코드 발급', () => cloud.dotsCode(showDotsCode), config.busy),
+        (!managed || config.remote.dots === 'approved') && cloudButton('닷츠 연결 코드 발급', () => cloud.dotsCode(showDotsCode), config.busy),
       ]),
-      el('div', { className: 'period-card-actions' }, [
+      !managed && el('div', { className: 'period-card-actions' }, [
         cloudButton('닷츠 권한 해제', () => openConfirmDialog('닷츠 권한 해제',
           '연결된 모든 닷츠에서 이 가계부를 접속할 권한을 해제할까요?', '해제', () => cloud.revokeDots()), config.busy),
         cloudButton('이 기기 연결 해제', () => openConfirmDialog('이 기기 연결 해제',
@@ -1460,7 +1542,14 @@
       title: '닷츠 연결 코드',
       bodyNodes: [
         el('p', { text: 'ChatGPT에서 사용자 지정 MCP를 추가하고 OAuth 화면에 아래 코드를 입력해 주세요.' }),
-        el('div', { className: 'muted-text', text: endpoint }),
+        managed ? cloudButton('ChatGPT 연결 주소 복사', async () => {
+          try {
+            await navigator.clipboard.writeText(endpoint);
+            showToast('ChatGPT에 입력할 주소를 복사했어요.');
+          } catch (_) {
+            showToast('연결 주소를 복사하지 못했어요.');
+          }
+        }) : el('div', { className: 'muted-text', text: endpoint }),
         input,
         el('div', { className: 'muted-text', text: `${new Date(expiresAt).toLocaleTimeString('ko-KR')}까지 1회 사용할 수 있어요.` }),
       ],
@@ -1710,7 +1799,7 @@
     }
     openConfirmDialog(
       '백업 파일 불러오기',
-      cloud?.snapshot().connected
+      cloud?.snapshot().syncEnabled
         ? '현재 기록을 백업 내용으로 바꾸고 클라우드에도 변경 사항을 동기화할까요?'
         : '현재 저장된 기록을 선택한 백업 파일의 내용으로 바꿀까요?',
       '불러오기',
@@ -2161,7 +2250,7 @@
     const textError = el('div', { className: 'batch-error', role: 'status' });
     const imageError = el('div', { className: 'batch-error', role: 'status' });
     const imageStatus = el('div', { className: 'field-hint', role: 'status' });
-    const keyHint = el('p', { className: 'field-hint', text: '설정의 Gemini 캡처 인식에서 API 키를 등록해 주세요.' });
+    const keyHint = el('p', { className: 'field-hint' });
     const thumbnails = el('div', { className: 'batch-thumbnails' });
     const imageTab = el('button', { type: 'button', className: 'btn', text: '캡처 자동 인식', onClick: () => { tab = 'image'; refresh(); } });
     const textTab = el('button', { type: 'button', className: 'btn', text: '결과 붙여넣기', onClick: () => { tab = 'text'; refresh(); } });
@@ -2194,6 +2283,7 @@
       const { items, revision } = batchImages;
       const chosenMode = mode.value;
       openConfirmDialog('Gemini로 이미지 보내기',
+        managed ? `사진 ${items.length}장을 가계부 서버를 거쳐 Google Gemini로 전송할까요? 계좌번호 등 민감한 정보가 없는지 확인해 주세요. 인식 요청 1회가 차감돼요.` :
         `사진 ${items.length}장을 Google Gemini로 보내 인식할까요? 사진에 계좌번호 등 민감한 정보가 있는지 확인해 주세요. API 사용량에 따라 요금이 발생할 수 있어요.`,
         '전송하고 인식', () => {
           if (revision !== batchImages.revision || batchRequest) {
@@ -2229,7 +2319,12 @@
     function refresh() {
       const image = tab === 'image';
       const busy = Boolean(batchRequest);
-      const hasKey = supportsImageImport && JSON.parse(bridge.getBatchGeminiSettings()).hasKey;
+      const remote = cloud?.snapshot().remote;
+      const hasKey = managed ? remote?.vision === 'approved' && remote.visionReady && !remote.blocked && !remote.maintenance
+        : supportsImageImport && JSON.parse(bridge.getBatchGeminiSettings()).hasKey;
+      keyHint.textContent = !managed ? '설정의 Gemini 캡처 인식에서 API 키를 등록해 주세요.'
+        : remote?.vision === 'approved' ? '사진 인식을 잠시 이용할 수 없어요. 결과 붙여넣기는 가능해요.'
+        : '설정에서 사진 인식을 신청하고 승인 상태를 확인해 주세요.';
       textError.textContent = '';
       imageTab.setAttribute('aria-pressed', String(image));
       textTab.setAttribute('aria-pressed', String(!image));
@@ -3435,12 +3530,16 @@
     }
   });
   window.addEventListener('focus', syncRenderedDayIfChanged);
-  window.addEventListener('online', () => cloud?.schedule(0));
+  function refreshServices() {
+    if (managed) cloud?.refresh();
+    else cloud?.schedule(0);
+  }
+  window.addEventListener('online', refreshServices);
   setInterval(syncRenderedDayIfChanged, 20000);
   if (cloud) setInterval(() => {
-    if (!document.hidden) cloud.schedule(0);
+    if (!document.hidden) refreshServices();
   }, 60000);
-  global.jokjebiCloudResume = () => cloud?.schedule(0);
+  global.jokjebiCloudResume = refreshServices;
 
   // Boot
   loadInitialLedger();

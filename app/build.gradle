@@ -11,6 +11,7 @@ android {
         applicationId 'com.jokjebi.calendarbudget'
         minSdk 30
         targetSdk 36
+        buildConfigField 'boolean', 'IS_ADMIN_APP', 'false'
         versionCode 7
         versionName '0.1.2'
     }
@@ -46,6 +47,13 @@ android {
             dimension 'env'
             buildConfigField 'boolean', 'IS_TEST_ENV', 'false'
         }
+        admin {
+            dimension 'env'
+            applicationIdSuffix '.admin'
+            versionNameSuffix '-admin'
+            buildConfigField 'boolean', 'IS_TEST_ENV', 'false'
+            buildConfigField 'boolean', 'IS_ADMIN_APP', 'true'
+        }
         dev {
             dimension 'env'
             applicationIdSuffix '.dev'
@@ -66,7 +74,7 @@ android {
     }
 
     applicationVariants.configureEach { variant ->
-        def envLabel = variant.flavorName == 'prod' ? '실사용' : '테스트'
+        def envLabel = [prod: '실사용', dev: '테스트', admin: '관리자'][variant.flavorName]
         def ver = defaultConfig.versionName
         def typeSuffix = variant.buildType.name == 'release' ? '_release' : ''
         variant.outputs.configureEach { output ->
@@ -122,6 +130,7 @@ tasks.register('exportWeb') {
 tasks.matching {
     it.name in [
         'assembleDebug', 'assembleRelease', 'bundleRelease',
+        'assembleAdminDebug', 'assembleAdminRelease', 'bundleAdminRelease',
         'assembleDevDebug', 'assembleProdDebug',
         'assembleDevRelease', 'assembleProdRelease',
         'bundleDevRelease', 'bundleProdRelease'

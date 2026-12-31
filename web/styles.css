@@ -1849,3 +1849,42 @@ body.is-test-build .app-header {
     box-shadow: none;
   }
 }
+
+.service-notice {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  margin-bottom: 12px;
+  background: var(--purple-bg);
+  color: var(--plum);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.settings-stack .muted-text {
+  overflow-wrap: anywhere;
+}
+
+.admin-console .period-card-actions,
+.service-access .period-card-actions {
+  flex-wrap: wrap;
+  flex-shrink: 1;
+}
+
+.admin-console .btn-compact {
+  padding-inline: 8px;
+}
+
+.admin-console .setting-row > *,
+.admin-console .field-input {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.admin-console .panel {
+  overflow-wrap: anywhere;
+}
+
+.admin-console textarea {
+  height: auto;
+}

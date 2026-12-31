@@ -1273,6 +1273,68 @@ body.is-test-build .app-header {
   margin: 0;
 }
 
+.batch-thumbnails {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.batch-thumbnails:empty {
+  display: none;
+}
+
+.batch-thumbnail {
+  position: relative;
+  width: 68px;
+  height: 68px;
+}
+
+.batch-thumbnail-open {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--paper);
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: zoom-in;
+}
+
+.batch-thumbnail-open img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.batch-thumbnail-remove {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(35, 22, 29, 0.78);
+  color: var(--white);
+  font-family: inherit;
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.batch-thumbnail-remove:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
 .batch-textarea {
   min-height: 105px;
   resize: vertical;
@@ -1299,6 +1361,12 @@ body.is-test-build .app-header {
   border: 1px solid var(--line);
   border-radius: 12px;
   padding: 10px;
+}
+
+.batch-review-row .batch-field > .field-input {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .batch-review-low {
@@ -1418,6 +1486,40 @@ body.is-test-build .app-header {
   gap: 12px;
 }
 
+.modal-root:has(> .batch-lightbox) {
+  background: rgba(20, 14, 17, 0.88);
+}
+
+.batch-lightbox {
+  width: fit-content;
+  min-width: min(100%, 240px);
+  max-width: min(100%, 960px);
+  background: #241b20;
+  color: var(--white);
+}
+
+.batch-lightbox .modal-title,
+.batch-lightbox .modal-close-btn {
+  color: inherit;
+}
+
+.batch-lightbox .modal-body {
+  align-items: center;
+  padding: 0 12px 12px;
+}
+
+.batch-lightbox-image {
+  display: block;
+  max-width: 100%;
+  max-height: calc(100dvh - 100px);
+  object-fit: contain;
+}
+
+.batch-lightbox-status {
+  margin: 12px 0;
+  font-size: 14px;
+}
+
 .modal-message {
   font-size: 14.5px;
   color: var(--ink);
@@ -1464,6 +1566,60 @@ body.is-test-build .app-header {
 .field-input::placeholder {
   color: var(--muted);
   opacity: 0.7;
+}
+
+.amount-input-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--white);
+}
+
+.amount-input-box:focus-within {
+  border-color: var(--rose);
+}
+
+.amount-input-box .amount-input-field {
+  flex: 1;
+  min-width: 0;
+  min-height: 45px;
+  padding: 6px 0;
+  border: 0;
+  background: transparent;
+}
+
+.amount-korean-hint {
+  max-width: 52%;
+  flex-shrink: 0;
+  font-size: 11.5px;
+  line-height: 1.2;
+  color: var(--muted);
+  text-align: right;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.amount-korean-hint:empty {
+  display: none;
+}
+
+.amount-sign-btn {
+  flex: 0 0 28px;
+  min-height: 30px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--muted);
+  background: var(--white);
+  font: inherit;
+  cursor: pointer;
+}
+
+.amount-sign-btn[aria-pressed="true"] {
+  color: var(--rose);
+  background: var(--pink);
 }
 
 /* Remove number input spinner arrows */
@@ -1701,6 +1857,45 @@ body.is-test-build .app-header {
     border: 0;
     box-shadow: none;
   }
+}
+
+.service-notice {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  margin-bottom: 12px;
+  background: var(--purple-bg);
+  color: var(--plum);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.settings-stack .muted-text {
+  overflow-wrap: anywhere;
+}
+
+.admin-console .period-card-actions,
+.service-access .period-card-actions {
+  flex-wrap: wrap;
+  flex-shrink: 1;
+}
+
+.admin-console .btn-compact {
+  padding-inline: 8px;
+}
+
+.admin-console .setting-row > *,
+.admin-console .field-input {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.admin-console .panel {
+  overflow-wrap: anywhere;
+}
+
+.admin-console textarea {
+  height: auto;
 }
 
 </style>
@@ -1984,6 +2179,15 @@ body.is-test-build .app-header {
     return new Date(Date.UTC(y, m, 0)).getUTCDate();
   }
 
+  function defaultPeriodEnd(start) {
+    const { d: day } = parseDateParts(start);
+    const month = start.slice(0, 7);
+    if (day === 1) return `${month}-${daysInMonth(month)}`;
+    const next = nextYearMonth(month);
+    if (next === month) return LAST_DATE;
+    return `${next}-${pad2(Math.min(day - 1, daysInMonth(next)))}`;
+  }
+
   function addMonthsToDate(iso, months) {
     const { y, m, d } = parseDateParts(iso);
     const total = y * 12 + (m - 1) + months;
@@ -2043,6 +2247,28 @@ body.is-test-build .app-header {
   function money(value) {
     const num = Number(value) || 0;
     return num.toLocaleString('ko-KR') + '원';
+  }
+
+  function formatKoreanAmount(value) {
+    const amount = Number(value);
+    if (!Number.isSafeInteger(amount) || amount === 0) return '';
+    const digits = ' 일이삼사오육칠팔구';
+    const places = ['', '십', '백', '천'];
+    const units = ['', '만', '억', '조'];
+    const chunks = [];
+    let remaining = Math.abs(amount);
+    for (let unit = 0; remaining > 0; unit++) {
+      const chunk = remaining % 10000;
+      remaining = Math.floor(remaining / 10000);
+      if (!chunk) continue;
+      let words = '';
+      for (let rest = chunk, place = 0; rest > 0; place++, rest = Math.floor(rest / 10)) {
+        const digit = rest % 10;
+        if (digit) words = (digit === 1 && place > 0 ? '' : digits[digit]) + places[place] + words;
+      }
+      chunks.unshift((unit === 1 && chunk === 1 ? '' : words) + units[unit]);
+    }
+    return `${amount < 0 ? '-' : ''}${chunks.join(' ')}원`;
   }
 
   function shortDate(iso) {
@@ -2283,7 +2509,7 @@ body.is-test-build .app-header {
     }
     const previous = prevIndex >= 0 ? ledger.periods[prevIndex] : null;
     const nextExisting = prevIndex + 1 < ledger.periods.length ? ledger.periods[prevIndex + 1] : null;
-    const defaultEnd = minDate(LAST_DATE, addDays(start, 29));
+    const defaultEnd = defaultPeriodEnd(start);
     if (requestedEnd && (requestedEnd < start || requestedEnd > LAST_DATE ||
         (nextExisting && requestedEnd >= nextExisting.start))) {
       throw new Error('새 관리 월의 종료일을 확인해 주세요.');
@@ -2445,6 +2671,11 @@ body.is-test-build .app-header {
     };
   }
 
+  function ruleSyncPeriods(ledger, targetPeriodId) {
+    const target = ledger.periods.find((p) => p.id === targetPeriodId) || latestPeriod(ledger);
+    return target ? ledger.periods.filter((p) => p.id === target.id || p.start > target.end) : [];
+  }
+
   function saveRule(ledger, rule, makesAllowance, today, applyToCurrent, targetPeriodId) {
     const exists = ledger.rules.some((r) => r.id === rule.id);
     const shouldApply = applyToCurrent === undefined || applyToCurrent === null ? !exists : Boolean(applyToCurrent);
@@ -2467,123 +2698,77 @@ body.is-test-build .app-header {
 
     const result = { ...ledger, rules: updated, allowanceId: picked };
     if (!shouldApply) return result;
-    const current = (targetPeriodId ? result.periods.find((p) => p.id === targetPeriodId) : null) || latestPeriod(result);
-    if (!current) return result;
-    const otherPeriods = result.periods.filter((p) => p.id !== current.id);
-
-    const oldRule = current.rules.find((r) => r.id === normalized.id) || ledger.rules.find((r) => r.id === normalized.id) || null;
-    const updatedPeriodRules = current.rules.some((r) => r.id === normalized.id)
-      ? current.rules.map((r) => (r.id === normalized.id ? normalized : r))
-      : current.rules.concat([normalized]);
-    const wasPeriodAllowance = current.allowanceId === normalized.id;
-    let nextAllowanceId = current.allowanceId;
-    if (isAllowanceRule) nextAllowanceId = normalized.id;
-    else if (wasPeriodAllowance) nextAllowanceId = null;
-
-    let hasStartAllowance = false;
-    const updatedEntries = [];
-    for (const e of current.entries) {
-      if (e.ruleId !== normalized.id) {
-        updatedEntries.push(e);
-        continue;
-      }
-      const isStartAllowance = e.date === current.start && e.due == null;
-      if (normalized.id === nextAllowanceId) {
-        if (isStartAllowance) {
-          hasStartAllowance = true;
-          updatedEntries.push({
-            ...e,
-            name: normalized.name,
-            kind: normalized.kind,
-            amount: normalized.amount,
-            account: normalized.account || '',
-            unconfirmed: Boolean(normalized.variable),
-          });
-          continue;
-        }
-        if (e.due != null) {
-          continue;
-        }
-        if (e.date <= today && !e.unconfirmed) {
-          updatedEntries.push(e);
-          continue;
-        }
-        updatedEntries.push({
-          ...e,
-          name: normalized.name,
-          kind: normalized.kind,
-          amount: normalized.amount,
-          account: normalized.account || '',
-          unconfirmed: Boolean(normalized.variable),
-        });
-        continue;
-      }
-
-      if (wasPeriodAllowance && isStartAllowance) {
-        continue;
-      }
-
-      if (e.date <= today && !e.unconfirmed) {
-        updatedEntries.push(e);
-        continue;
-      }
-      let nextDate = e.date;
-      let nextDue = e.due;
-      let dropped = false;
-      if (e.due != null) {
-        const ym = yearMonthFromDate(e.due);
-        const oldAuto = oldRule ? effectiveDueDate(oldRule, ym) : { due: e.due, date: e.due };
-        const newAuto = effectiveDueDate(normalized, ym);
-        if (e.date === oldAuto.date || e.date === e.due) {
-          if (newAuto.date >= current.start && newAuto.date <= current.end) {
-            nextDate = newAuto.date;
-            nextDue = newAuto.due;
-          } else {
-            dropped = true;
-          }
-        }
-      }
-      if (!dropped) {
-        updatedEntries.push({
-          ...e,
-          name: normalized.name,
-          kind: normalized.kind,
-          amount: normalized.amount,
-          account: normalized.account || '',
-          date: nextDate,
-          due: nextDue,
-          unconfirmed: Boolean(normalized.variable),
-        });
-      }
-    }
-
-    if (normalized.id === nextAllowanceId && !hasStartAllowance) {
-      updatedEntries.push({
-        id: newId(),
-        name: normalized.name,
-        kind: normalized.kind,
-        amount: normalized.amount,
-        date: current.start,
-        account: normalized.account || '',
-        ruleId: normalized.id,
-        due: null,
-        memo: '',
-        unconfirmed: Boolean(normalized.variable),
-      });
-    }
-
-    let nextCurrent = {
-      ...current,
-      rules: updatedPeriodRules,
-      allowanceId: nextAllowanceId,
-      entries: updatedEntries,
+    const targets = ruleSyncPeriods(ledger, targetPeriodId);
+    const targetIds = new Set(targets.map((p) => p.id));
+    const oldGlobalRule = ledger.rules.find((r) => r.id === normalized.id);
+    const moved = new Map();
+    const details = {
+      name: normalized.name,
+      kind: normalized.kind,
+      amount: normalized.amount,
+      account: normalized.account || '',
+      unconfirmed: normalized.variable,
     };
-    if (normalized.id !== nextAllowanceId) {
-      const from = maxDate(nextCurrent.start, today);
-      const seeded = seed({ ...nextCurrent, rules: [normalized] }, from, nextCurrent.end, otherPeriods);
-      nextCurrent = { ...nextCurrent, entries: seeded.entries };
+    const periods = result.periods.map((period) => {
+      if (!targetIds.has(period.id)) return period;
+      const oldRule = period.rules.find((r) => r.id === normalized.id);
+      const previousRule = oldRule || oldGlobalRule;
+      const scheduleChanged = !previousRule || previousRule.day !== normalized.day ||
+        normalizeHolidayShift(previousRule) !== holidayShift;
+      const wasAllowance = period.allowanceId === normalized.id;
+      const updatedEntries = [];
+      for (const entry of period.entries) {
+        if (entry.ruleId !== normalized.id) {
+          updatedEntries.push(entry);
+          continue;
+        }
+        const isStartAllowance = entry.due == null && entry.date === period.start;
+        if (isStartAllowance && (wasAllowance || isAllowanceRule)) {
+          if (isAllowanceRule) updatedEntries.push({ ...entry, ...details });
+          continue;
+        }
+        if (entry.date < today && !entry.unconfirmed) {
+          updatedEntries.push(entry);
+          continue;
+        }
+        if (entry.due == null || (!isAllowanceRule && !scheduleChanged)) {
+          updatedEntries.push({ ...entry, ...details });
+          continue;
+        }
+        if (isAllowanceRule) continue;
+
+        const { due, date } = effectiveDueDate(normalized, yearMonthFromDate(entry.due));
+        const destination = targets.find((p) => date >= p.start && date <= p.end);
+        if (!destination) continue;
+        const retimed = { ...entry, ...details, due, date };
+        if (destination.id === period.id) {
+          updatedEntries.push(retimed);
+        } else {
+          if (!moved.has(destination.id)) moved.set(destination.id, []);
+          moved.get(destination.id).push(retimed);
+        }
+      }
+      if (isAllowanceRule && !updatedEntries.some((e) => e.ruleId === normalized.id)) {
+        updatedEntries.push({ ...details, id: newId(), ruleId: normalized.id, date: period.start, due: null, memo: '' });
+      }
+      return {
+        ...period,
+        entries: updatedEntries,
+        rules: oldRule ? period.rules.map((r) => (r.id === normalized.id ? normalized : r)) : period.rules.concat(normalized),
+        allowanceId: isAllowanceRule ? normalized.id : wasAllowance ? null : period.allowanceId,
+        skippedOccurrences: (period.skippedOccurrences || []).filter((key) => !key.startsWith(`${normalized.id}|`)),
+      };
+    }).map((period) => moved.has(period.id) ? { ...period, entries: period.entries.concat(moved.get(period.id)) } : period);
+
+    // Use the final positions of existing occurrences before filling any newly eligible dates.
+    for (let i = 0; i < periods.length; i++) {
+      const period = periods[i];
+      if (!targetIds.has(period.id) || isAllowanceRule) continue;
+      const others = periods.filter((p) => p.id !== period.id);
+      const seeded = seed({ ...period, rules: [normalized] }, period.start, period.end, others);
+      periods[i] = { ...period, entries: seeded.entries };
     }
-    return replacePeriod(result, nextCurrent);
+    return { ...result, periods };
   }
 
   function deleteRule(ledger, ruleId, opts) {
@@ -2917,6 +3102,7 @@ body.is-test-build .app-header {
     prevBusinessDay,
     effectiveDueDate,
     daysInMonth,
+    defaultPeriodEnd,
     addMonthsToDate,
     minDate,
     maxDate,
@@ -2924,6 +3110,7 @@ body.is-test-build .app-header {
     seoulToday,
     newId,
     money,
+    formatKoreanAmount,
     shortDate,
     monthLabel,
     monthNumber,
@@ -2938,6 +3125,7 @@ body.is-test-build .app-header {
     previewPeriodChanges,
     updatePeriod,
     deletePeriod,
+    ruleSyncPeriods,
     saveRule,
     deleteRule,
     saveEntry,
@@ -3831,7 +4019,7 @@ body.is-test-build .app-header {
   }
 
   global.JokjebiBatchImport = { ENTRIES, RULES, schema, prompt, parse, review, save };
-})(window);
+})(globalThis);
 
 (function (global) {
   'use strict';
@@ -3916,11 +4104,41 @@ body.is-test-build .app-header {
     const requests = new Map();
     let nextId = 0;
     let config = JSON.parse(bridge.cloudSettings());
+    let remote = {};
+    let refreshing = false;
     let meta = freshState();
     let status = config.error || '';
+    let remoteError = '';
     let timer = null;
     let busy = false;
     let paused = false;
+
+    function syncEnabled() {
+      return config.connected && (!config.managed ||
+        (remote.cloud === 'approved' && !remote.blocked && !remote.maintenance));
+    }
+
+    async function refresh() {
+      if (!config.managed || refreshing || busy) return;
+      refreshing = true;
+      const before = config;
+      try {
+        const next = await request(config.connected ? 'status' : 'public');
+        if (config !== before) return;
+        const changed = JSON.stringify(remote) !== JSON.stringify(next) || remoteError;
+        remote = next;
+        remoteError = '';
+        if (changed) app.changed();
+        schedule(0);
+      } catch (error) {
+        if (config !== before) return;
+        remoteError = error.message;
+        if (error.code === 'invalid_device') remote = {};
+        app.changed();
+      } finally {
+        refreshing = false;
+      }
+    }
 
     global.jokjebiCloudResponse = (id, raw) => {
       const handler = requests.get(id);
@@ -3968,6 +4186,7 @@ body.is-test-build .app-header {
     }
 
     function init() {
+      if (config.managed) refresh();
       if (!config.connected) return;
       try {
         const raw = bridge.cloudLoadState();
@@ -3994,7 +4213,7 @@ body.is-test-build .app-header {
 
     function schedule(delay = 750) {
       clearTimeout(timer);
-      if (!config.connected || paused) return;
+      if (!syncEnabled() || paused) return;
       timer = setTimeout(sync, delay);
     }
 
@@ -4065,7 +4284,7 @@ body.is-test-build .app-header {
     }
 
     async function sync() {
-      if (busy || paused || !config.connected || !app.canSync() || document.hidden) return;
+      if (busy || paused || !syncEnabled() || !app.canSync() || document.hidden) return;
       const previousRevision = meta.revision;
       const previousSync = meta.lastSync;
       const previousStatus = status;
@@ -4103,7 +4322,24 @@ body.is-test-build .app-header {
       init,
       record,
       schedule,
-      snapshot: () => ({ ...config, status, busy, lastSync: meta.lastSync, history: meta.history, seen: meta.seen }),
+      refresh,
+      admin: (name, body) => {
+        if (!bridge.isAdminBuild?.() || !['dashboard', 'users', 'ai-config'].includes(name)) throw new Error('관리자 인증이 필요해요.');
+        return request(name, body);
+      },
+      apply: (nickname, memo, service) => action(async () => {
+        remote = await request('apply', { nickname, memo, service });
+        remoteError = '';
+        if (!config.connected) {
+          paused = false;
+          meta = freshState();
+        }
+        config = { ...config, connected: true };
+        app.notice('신청을 보냈어요. 승인되면 자동으로 반영돼요.');
+        schedule();
+      }),
+      snapshot: () => ({ ...config, remote, syncEnabled: syncEnabled(), status: remoteError || status,
+        busy, lastSync: meta.lastSync, history: meta.history, seen: meta.seen }),
       pair: (url, code) => action(async () => {
         const result = await request('pair', { url, code });
         config = { connected: true, url: result.url };
@@ -4119,11 +4355,13 @@ body.is-test-build .app-header {
       disconnect: () => action(async () => {
         await request('disconnect');
         config = { ...config, connected: false };
+        remote = {};
+        remoteError = '';
         meta = freshState();
         app.notice('이 기기의 클라우드 동기화를 해제했어요.');
       }),
       rollback: (revision) => action(async () => {
-        if (paused || !app.canSync()) return;
+        if (paused || !syncEnabled() || !app.canSync()) return;
         await syncOnce();
         await request('rollback', { revision, id: L.newId() });
         await syncOnce();
@@ -4160,6 +4398,8 @@ body.is-test-build .app-header {
   const supportsImageImport = typeof bridge?.analyzeBatchImages === 'function';
   const isTestBuild = Boolean(isAndroidApp && typeof bridge.isTestBuild === 'function' && bridge.isTestBuild());
 
+  const isAdmin = Boolean(bridge?.isAdminBuild?.());
+  const managed = isAndroidApp && !isTestBuild;
   const state = {
     ledger: L.createEmptyLedger(),
     page: 'CALENDAR',
@@ -4175,7 +4415,8 @@ body.is-test-build .app-header {
     closeInfoPopover: null,
   };
   let batchDialog = null;
-  let batchImages = { count: 0, revision: 0 };
+  let batchImages = { items: [], revision: 0 };
+  let batchImagePreview = null;
   let batchRequest = null;
   let batchRequestId = 0;
   const cloud = global.JokjebiCloudSync.create(bridge, {
@@ -4191,7 +4432,10 @@ body.is-test-build .app-header {
       }
     },
     notice: showToast,
-    changed: () => render(captureScroll()),
+    changed: () => {
+      render(captureScroll());
+      batchDialog?.refresh();
+    },
   });
 
   const els = {
@@ -4210,13 +4454,13 @@ body.is-test-build .app-header {
   if (!isAndroidApp) {
     document.body.classList.add('is-desktop-shell');
   }
-  if (isTestBuild) {
+  if (isTestBuild || isAdmin) {
     document.body.classList.add('is-test-build');
     const badge = document.createElement('span');
     badge.className = 'env-badge';
-    badge.textContent = 'TEST';
+    badge.textContent = isAdmin ? '관리자' : 'TEST';
     els.brandBtn.appendChild(badge);
-    els.brandBtn.setAttribute('aria-label', '족제비 가계부 테스트용, 달력으로 이동');
+    els.brandBtn.setAttribute('aria-label', isAdmin ? '족제비 가계부 관리자, 달력으로 이동' : '족제비 가계부 테스트용, 달력으로 이동');
   }
 
   function loadDismissedBanners() {
@@ -4448,6 +4692,12 @@ body.is-test-build .app-header {
 
     if (state.loadError) {
       els.pageBody.appendChild(el('div', { className: 'error-banner', text: state.loadError }));
+    }
+    if (managed && cloud) {
+      const remote = cloud.snapshot().remote;
+      const lines = [remote.notice, remote.maintenance && '서버 점검 중 · 기기에는 계속 기록할 수 있어요.',
+        remote.minVersion > bridge.versionCode() && '최신 앱으로 업데이트해 주세요.'].filter(Boolean);
+      if (lines.length) els.pageBody.appendChild(el('aside', { className: 'panel service-notice', role: 'status', text: lines.join('\n') }));
     }
     const cloudBanner = renderCloudBanner();
     if (cloudBanner) els.pageBody.appendChild(cloudBanner);
@@ -5331,6 +5581,8 @@ body.is-test-build .app-header {
 
   function renderSettings() {
     els.pageBody.appendChild(el('h1', { className: 'heading-lg', text: '설정' }));
+    if (isAdmin) els.pageBody.appendChild(el('button', { className: 'btn btn-primary btn-full mt-12',
+      type: 'button', text: '관리자 운영 · 승인함', onClick: openAdmin }));
     if (cloud) els.pageBody.appendChild(renderCloudSettings());
 
     // Item 3 (Plan A) & Item 4: Period card list with direct 달력 / 엑셀 buttons
@@ -5463,7 +5715,7 @@ body.is-test-build .app-header {
     els.pageBody.appendChild(reminderPanel);
 
     if (supportsAutoDetect) els.pageBody.appendChild(renderAutoDetectSettings());
-    if (supportsImageImport) {
+    if (isTestBuild && supportsImageImport) {
       els.pageBody.appendChild(el('section', { className: 'panel mt-12' }, [
         el('div', { className: 'row-between' }, [
           el('h2', { className: 'heading-md', text: 'Gemini 캡처 인식' }),
@@ -5513,8 +5765,8 @@ body.is-test-build .app-header {
 
   function renderCloudBanner() {
     if (!cloud) return null;
-    const { connected, history, seen } = cloud.snapshot();
-    if (!connected) return null;
+    const { syncEnabled, history, seen } = cloud.snapshot();
+    if (!syncEnabled) return null;
     const unread = history.filter((item) => item.revertedAt === null && item.revision > seen);
     const latest = unread[0];
     if (!latest) return null;
@@ -5540,13 +5792,82 @@ body.is-test-build .app-header {
     ]);
   }
 
+  let loadingAdmin = false;
+  function openAdmin() {
+    if (!isAdmin || loadingAdmin) return;
+    if (global.JokjebiAdmin) {
+      global.JokjebiAdmin({ el, cloud, openModal, openConfirmDialog, closeAllModals, showToast,
+        field: batchField, select: batchSelect });
+      return;
+    }
+    loadingAdmin = true;
+    const script = el('script', { src: 'admin.js',
+      onLoad: () => { loadingAdmin = false; openAdmin(); },
+      onError: () => { loadingAdmin = false; showToast('관리자 화면을 열지 못했어요.'); },
+    });
+    document.head.appendChild(script);
+  }
+
+  const services = { vision: '사진 인식', cloud: '클라우드 동기화', dots: '닷츠 연동' };
+  function openApplication(service, remote) {
+    const nickname = el('input', { className: 'field-input', maxlength: 25, value: remote.nickname || '', autocomplete: 'off' });
+    const memo = el('input', { className: 'field-input', maxlength: 100, placeholder: '선택 사항' });
+    const message = service === 'vision'
+      ? '인식할 때 선택한 사진을 서버를 거쳐 Google Gemini로 전송해요. 사진 신청만으로는 가계부가 동기화되지 않아요.'
+      : '승인 후 이 기기의 가계부를 서버에 저장하고 양방향으로 동기화해요.' +
+        (service === 'dots' ? ' 클라우드도 함께 신청하며, ChatGPT 연결은 승인 후 별도 동의가 필요해요.' : '');
+    openModal({
+      title: services[service] + ' 신청', positive: '동의하고 신청',
+      bodyNodes: [el('p', { text: message }), batchField('별명', nickname), batchField('관리자에게 보낼 메모', memo),
+        el('div', { className: 'field-hint', text: '별명과 메모는 관리자에게 보여요. 계좌번호 등 개인정보는 적지 마세요.' })],
+      onPositive: () => {
+        if (!nickname.value.trim()) throw new Error('별명을 입력해 주세요.');
+        cloud.apply(nickname.value.trim(), memo.value.trim(), service);
+      },
+    });
+  }
+
+  function renderApplications(panel, { remote, connected, busy }) {
+    const labels = { none: '미신청', pending: '승인 대기 중', approved: '승인됨', denied: '거절됨' };
+    const box = el('div', { className: 'settings-stack service-access' });
+    if (remote.id) box.appendChild(el('div', { className: 'muted-text', text: `${remote.nickname || '기존 계정'} · ${remote.id}` }));
+    if (remote.blocked) box.appendChild(el('strong', { text: '이 계정은 이용이 제한됐어요.' }));
+    else if (!connected || remote.id) {
+      for (const [key, label] of Object.entries(services)) {
+        const value = remote[key] || 'none';
+        const canApply = value === 'none' || value === 'denied';
+        const status = key === 'vision' && value === 'approved' && !remote.visionReady ? '일시 중지' : labels[value];
+        box.appendChild(el('div', { className: 'setting-row' }, [
+          el('div', {}, [el('strong', { text: label }), el('div', { className: 'muted-text', text: status })]),
+          canApply && cloudButton(value === 'denied' ? '재신청' : '신청', () => openApplication(key, remote),
+            busy || (key !== 'vision' && !!state.loadError)),
+        ]));
+      }
+    }
+    if (remote.dots === 'approved') {
+      box.appendChild(el('p', { className: 'field-hint', text: '닷츠는 연결 코드를 발급한 뒤 ChatGPT에서 연결을 승인해 주세요.' }));
+      box.appendChild(cloudButton('닷츠 세션 해제', () => openConfirmDialog('닷츠 세션 해제',
+        '모든 닷츠 연결을 끊을까요? 다시 연결하려면 새 코드를 발급하세요.', '해제', () => cloud.revokeDots()), busy));
+    }
+    box.appendChild(el('div', { className: 'period-card-actions' }, [
+      cloudButton('상태 새로고침', cloud.refresh, busy),
+      connected && cloudButton('이 기기 연결 해제', () => openConfirmDialog('기기 연결 해제',
+        '사진·동기화 신청과 연결 정보를 이 기기에서 지워요. 다시 신청하면 새 계정이 생겨요. 서버 기록과 기존 닷츠 세션은 유지돼요.',
+        '연결 해제', () => cloud.disconnect(), true), busy),
+    ]));
+    panel.appendChild(box);
+  }
+
   function renderCloudSettings() {
     const config = cloud.snapshot();
     const panel = el('section', { className: 'panel mt-12', 'aria-label': '클라우드 동기화 설정' }, [
-      el('h2', { className: 'heading-md', text: '클라우드 동기화 / 닷츠 연동' }),
+      el('h2', { className: 'heading-md', text: managed ? '사진 인식 · 클라우드 · 닷츠' : '클라우드 동기화 / 닷츠 연동' }),
     ]);
     if (config.status) panel.appendChild(el('p', { className: 'muted-text', role: 'status', text: config.status }));
-    if (!config.connected) {
+    if (managed) {
+      renderApplications(panel, config);
+      if (!config.syncEnabled) return panel;
+    } else if (!config.connected) {
       const server = el('input', { type: 'url', value: config.url, autocomplete: 'off', spellcheck: 'false' });
       const code = el('input', { type: 'password', maxlength: '64', autocomplete: 'off' });
       panel.appendChild(el('form', {
@@ -5565,13 +5886,13 @@ body.is-test-build .app-header {
     }
     const syncTime = config.lastSync ? new Date(config.lastSync).toLocaleString('ko-KR') : '첫 동기화 대기 중';
     panel.appendChild(el('div', { className: 'settings-stack mt-8' }, [
-      el('div', { className: 'muted-text', text: config.url }),
+      !managed && el('div', { className: 'muted-text', text: config.url }),
       el('div', { className: 'muted-text', text: `최근 동기화 · ${syncTime}` }),
       el('div', { className: 'period-card-actions' }, [
         cloudButton('지금 동기화', () => cloud.schedule(0), config.busy || Boolean(state.loadError)),
-        cloudButton('닷츠 연결 코드 발급', () => cloud.dotsCode(showDotsCode), config.busy),
+        (!managed || config.remote.dots === 'approved') && cloudButton('닷츠 연결 코드 발급', () => cloud.dotsCode(showDotsCode), config.busy),
       ]),
-      el('div', { className: 'period-card-actions' }, [
+      !managed && el('div', { className: 'period-card-actions' }, [
         cloudButton('닷츠 권한 해제', () => openConfirmDialog('닷츠 권한 해제',
           '연결된 모든 닷츠에서 이 가계부를 접속할 권한을 해제할까요?', '해제', () => cloud.revokeDots()), config.busy),
         cloudButton('이 기기 연결 해제', () => openConfirmDialog('이 기기 연결 해제',
@@ -5604,7 +5925,14 @@ body.is-test-build .app-header {
       title: '닷츠 연결 코드',
       bodyNodes: [
         el('p', { text: 'ChatGPT에서 사용자 지정 MCP를 추가하고 OAuth 화면에 아래 코드를 입력해 주세요.' }),
-        el('div', { className: 'muted-text', text: endpoint }),
+        managed ? cloudButton('ChatGPT 연결 주소 복사', async () => {
+          try {
+            await navigator.clipboard.writeText(endpoint);
+            showToast('ChatGPT에 입력할 주소를 복사했어요.');
+          } catch (_) {
+            showToast('연결 주소를 복사하지 못했어요.');
+          }
+        }) : el('div', { className: 'muted-text', text: endpoint }),
         input,
         el('div', { className: 'muted-text', text: `${new Date(expiresAt).toLocaleTimeString('ko-KR')}까지 1회 사용할 수 있어요.` }),
       ],
@@ -5854,7 +6182,7 @@ body.is-test-build .app-header {
     }
     openConfirmDialog(
       '백업 파일 불러오기',
-      cloud?.snapshot().connected
+      cloud?.snapshot().syncEnabled
         ? '현재 기록을 백업 내용으로 바꾸고 클라우드에도 변경 사항을 동기화할까요?'
         : '현재 저장된 기록을 선택한 백업 파일의 내용으로 바꿀까요?',
       '불러오기',
@@ -5889,15 +6217,18 @@ body.is-test-build .app-header {
   });
 
   // Modal Engine
+  const modalCloseHandlers = new WeakMap();
+
   function clearChildren(node) {
     while (node.firstChild) node.removeChild(node.firstChild);
   }
 
   function closeAllModals() {
-    state.modalStack = [];
+    const cards = state.modalStack.splice(0).reverse();
     clearChildren(els.modalRoot);
     els.modalRoot.classList.add('hidden');
     els.modalRoot.setAttribute('aria-hidden', 'true');
+    cards.forEach((card) => modalCloseHandlers.get(card)?.());
     cloud?.schedule();
   }
 
@@ -5910,7 +6241,7 @@ body.is-test-build .app-header {
   }
 
   function popModal() {
-    state.modalStack.pop();
+    const card = state.modalStack.pop();
     clearChildren(els.modalRoot);
     if (state.modalStack.length === 0) {
       els.modalRoot.classList.add('hidden');
@@ -5919,6 +6250,7 @@ body.is-test-build .app-header {
     } else {
       els.modalRoot.appendChild(state.modalStack[state.modalStack.length - 1]);
     }
+    modalCloseHandlers.get(card)?.();
   }
 
   let backdropDown = false;
@@ -5940,6 +6272,7 @@ body.is-test-build .app-header {
     positiveDisabled = false,
     keepOpenOnPositive = false,
     onPositive,
+    onClose,
   }) {
     const card = el('div', { className: 'modal-card', role: 'dialog', 'aria-modal': 'true' });
     card.appendChild(
@@ -6000,6 +6333,7 @@ body.is-test-build .app-header {
       );
     }
     card.appendChild(actions);
+    if (onClose) modalCloseHandlers.set(card, onClose);
     pushModal(card);
     return card;
   }
@@ -6107,14 +6441,83 @@ body.is-test-build .app-header {
 
   function fieldGroup(label, inputEl, extraNode) {
     return el('div', { className: 'field-group' }, [
-      el('label', { className: 'field-label', text: label }),
+      el('label', { className: 'field-label', text: label, for: inputEl.querySelector('.amount-input-field')?.id }),
       inputEl,
       extraNode || null,
     ]);
   }
 
+  function createAmountInput({ value, placeholder, allowNegative = false, selectOnFocus = false }) {
+    const input = el('input', {
+      id: L.newId(), type: 'text', inputmode: 'numeric', autocomplete: 'off',
+      className: 'field-input amount-input-field', placeholder,
+    });
+    const hint = el('span', { className: 'amount-korean-hint', 'aria-live': 'polite' });
+    let formatted = '';
+    const sign = allowNegative ? el('button', {
+      type: 'button',
+      className: 'amount-sign-btn',
+      text: '±',
+      'aria-label': '음수 입력',
+      onClick: () => {
+        setValue(formatted.startsWith('-') ? formatted.slice(1) : `-${formatted}`);
+        input.focus();
+      },
+    }) : null;
+    const box = el('div', { className: 'amount-input-box' }, [sign, input, hint]);
+
+    function write(display, amount) {
+      formatted = display;
+      if (input.value !== display) input.value = display;
+      hint.textContent = L.formatKoreanAmount(amount);
+      sign?.setAttribute('aria-pressed', String(display.startsWith('-')));
+    }
+
+    function setValue(value) {
+      const raw = String(value ?? '');
+      const compact = raw.replace(/,/g, '');
+      if (!compact || (allowNegative && compact === '-')) {
+        write(compact, 0);
+        return;
+      }
+      const amount = Number(compact);
+      if (!/^-?\d+$/.test(compact) || !L.isIntInRange(amount, allowNegative ? -L.MAX_AMOUNT : 0, L.MAX_AMOUNT)) {
+        write(raw, 0);
+        return;
+      }
+      write(`${compact.startsWith('-') ? '-' : ''}${Math.abs(amount).toLocaleString('ko-KR')}`, amount);
+    }
+
+    function formatInput(event) {
+      if (event.isComposing) return;
+      const normalize = (text) => text.normalize('NFKC');
+      const raw = normalize(input.value).trimStart();
+      const digits = raw.replace(/\D/g, '');
+      const beforeCaret = normalize(input.value.slice(0, input.selectionStart)).replace(/\D/g, '').length;
+      const negative = allowNegative && /^[-−–]/.test(raw);
+      const previous = formatted;
+      const overflow = digits.length > String(L.MAX_AMOUNT).length;
+      if (overflow) input.value = previous;
+      else setValue(`${negative ? '-' : ''}${digits}`);
+
+      let remaining = overflow ? Math.max(0, beforeCaret - 1) : beforeCaret;
+      let caret = formatted.startsWith('-') ? 1 : 0;
+      for (; caret < formatted.length && remaining > 0; caret++) {
+        if (/\d/.test(formatted[caret])) remaining--;
+      }
+      if (event.inputType === 'deleteContentForward' && formatted === previous && formatted[caret] === ',') caret++;
+      input.setSelectionRange(caret, caret);
+    }
+
+    input.addEventListener('input', formatInput);
+    input.addEventListener('compositionend', formatInput);
+    if (selectOnFocus) input.addEventListener('focus', () => input.select());
+    setValue(value);
+    return { box, input, setValue };
+  }
+
   function parseSignedInt(raw, errMsg) {
-    const trimmed = String(raw || '').trim();
+    const trimmed = String(raw || '').trim().replace(/,/g, '');
     if (!/^-?\d+$/.test(trimmed)) throw new Error(errMsg);
     const val = Number(trimmed);
     if (!Number.isSafeInteger(val)) throw new Error(errMsg);
@@ -6122,7 +6525,7 @@ body.is-test-build .app-header {
   }
 
   function parsePositiveAmount(raw) {
-    const trimmed = String(raw || '').trim();
+    const trimmed = String(raw || '').trim().replace(/,/g, '');
     if (!/^\d+$/.test(trimmed)) throw new Error('1원 이상인 금액을 입력해 주세요.');
     const val = Number(trimmed);
     if (!L.isIntInRange(val, 1, L.MAX_AMOUNT)) throw new Error('1원 이상인 금액을 입력해 주세요.');
@@ -6131,7 +6534,7 @@ body.is-test-build .app-header {
 
   function batchButton(mode) {
     return el('button', {
-      type: 'button', className: 'btn btn-compact', text: '일괄 등록', disabled: Boolean(state.loadError),
+      type: 'button', className: 'btn btn-compact', text: '사진 등록', disabled: Boolean(state.loadError),
       onClick: () => openBatchImport(mode),
     });
   }
@@ -6148,8 +6551,7 @@ body.is-test-build .app-header {
     return select;
   }
 
-  function openGeminiSettings(onChange) {
-    if (typeof onChange !== 'function') onChange = null;
+  function openGeminiSettings() {
     const config = JSON.parse(bridge.getBatchGeminiSettings());
     const key = el('input', {
       type: 'password', className: 'field-input', autocomplete: 'off',
@@ -6171,7 +6573,6 @@ body.is-test-build .app-header {
         action: () => {
           if (!bridge.clearBatchGeminiKey()) { showToast('API 키를 삭제하지 못했어요.'); return; }
           popModal();
-          onChange?.();
           showToast('API 키를 삭제했어요.');
         },
       } : null,
@@ -6179,7 +6580,6 @@ body.is-test-build .app-header {
         const error = bridge.saveBatchGeminiSettings(key.value.trim(), model.value.trim());
         if (error) throw new Error(error);
         key.value = '';
-        onChange?.();
         showToast('Gemini 설정을 저장했어요.');
       },
     });
@@ -6214,8 +6614,11 @@ body.is-test-build .app-header {
       showToast('백업 파일을 불러온 뒤 기록을 저장할 수 있어요.');
       return;
     }
-    if (shared && batchDialog && batchDialog.card === state.modalStack.at(-1)) {
-      batchDialog.showImages();
+    if (batchDialog) {
+      if (shared) {
+        while (batchDialog.card !== state.modalStack.at(-1)) popModal();
+        batchDialog.showImages();
+      }
       return;
     }
 
@@ -6230,14 +6633,15 @@ body.is-test-build .app-header {
     const textError = el('div', { className: 'batch-error', role: 'status' });
     const imageError = el('div', { className: 'batch-error', role: 'status' });
     const imageStatus = el('div', { className: 'field-hint', role: 'status' });
+    const keyHint = el('p', { className: 'field-hint' });
+    const thumbnails = el('div', { className: 'batch-thumbnails' });
     const imageTab = el('button', { type: 'button', className: 'btn', text: '캡처 자동 인식', onClick: () => { tab = 'image'; refresh(); } });
     const textTab = el('button', { type: 'button', className: 'btn', text: '결과 붙여넣기', onClick: () => { tab = 'text'; refresh(); } });
     const pick = el('button', { type: 'button', className: 'btn', text: '갤러리에서 선택', onClick: () => bridge.pickBatchImages() });
-    const settings = el('button', { type: 'button', className: 'btn', text: 'API 키·모델 설정', onClick: () => openGeminiSettings(refresh) });
     const imagePanel = el('div', { className: 'batch-panel' }, [
       el('p', { className: 'field-hint', text: '갤러리에서 최대 5장을 선택하거나 다른 앱의 공유 메뉴에서 보내세요.' }),
-      el('div', { className: 'batch-actions' }, [pick, settings]),
-      imageStatus, imageError,
+      el('div', { className: 'batch-actions' }, [pick]),
+      thumbnails, imageStatus, keyHint, imageError,
     ]);
     const textPanel = el('div', { className: 'batch-panel' }, [
       el('p', { className: 'field-hint', text: 'AI에 캡처와 프롬프트를 보내고, 받은 결과를 아래에 붙여넣으세요.' }),
@@ -6259,10 +6663,11 @@ body.is-test-build .app-header {
     }
 
     function requestAnalysis() {
-      const { count, revision } = batchImages;
+      const { items, revision } = batchImages;
       const chosenMode = mode.value;
       openConfirmDialog('Gemini로 이미지 보내기',
-        `사진 ${count}장을 Google Gemini로 보내 인식할까요? 사진에 계좌번호 등 민감한 정보가 있는지 확인해 주세요. API 사용량에 따라 요금이 발생할 수 있어요.`,
+        managed ? `사진 ${items.length}장을 가계부 서버를 거쳐 Google Gemini로 전송할까요? 계좌번호 등 민감한 정보가 없는지 확인해 주세요. 인식 요청 1회가 차감돼요.` :
+        `사진 ${items.length}장을 Google Gemini로 보내 인식할까요? 사진에 계좌번호 등 민감한 정보가 있는지 확인해 주세요. API 사용량에 따라 요금이 발생할 수 있어요.`,
         '전송하고 인식', () => {
           if (revision !== batchImages.revision || batchRequest) {
             showToast('선택한 사진을 확인한 뒤 다시 시도해 주세요.');
@@ -6276,27 +6681,51 @@ body.is-test-build .app-header {
         });
     }
 
+    function renderImages() {
+      thumbnails.replaceChildren(...batchImages.items.map(({ id, thumbnail }, index) => {
+        const label = `사진 ${index + 1}`;
+        const image = el('img', { className: thumbnail ? '' : 'hidden', src: thumbnail || null, alt: '', dataset: { batchImageId: id } });
+        const expand = el('button', {
+          type: 'button', className: 'batch-thumbnail-open', 'aria-label': `${label} 확대 보기`,
+          onClick: () => openBatchImagePreview(id, label, expand),
+        }, [label, image]);
+        return el('div', { className: 'batch-thumbnail' }, [
+          expand,
+          el('button', {
+            type: 'button', className: 'batch-thumbnail-remove', 'aria-label': `${label} 삭제`, text: '×',
+            onClick: () => bridge.removeBatchImage(id),
+          }),
+        ]);
+      }));
+    }
+
     function refresh() {
       const image = tab === 'image';
       const busy = Boolean(batchRequest);
-      const hasKey = supportsImageImport && JSON.parse(bridge.getBatchGeminiSettings()).hasKey;
+      const remote = cloud?.snapshot().remote;
+      const hasKey = managed ? remote?.vision === 'approved' && remote.visionReady && !remote.blocked && !remote.maintenance
+        : supportsImageImport && JSON.parse(bridge.getBatchGeminiSettings()).hasKey;
+      keyHint.textContent = !managed ? '설정의 Gemini 캡처 인식에서 API 키를 등록해 주세요.'
+        : remote?.vision === 'approved' ? '사진 인식을 잠시 이용할 수 없어요. 결과 붙여넣기는 가능해요.'
+        : '설정에서 사진 인식을 신청하고 승인 상태를 확인해 주세요.';
       textError.textContent = '';
       imageTab.setAttribute('aria-pressed', String(image));
       textTab.setAttribute('aria-pressed', String(!image));
       imagePanel.classList.toggle('hidden', !image);
       textPanel.classList.toggle('hidden', image);
       pick.disabled = busy;
-      settings.disabled = busy;
+      thumbnails.querySelectorAll('.batch-thumbnail-remove').forEach((button) => { button.disabled = busy; });
       mode.disabled = busy && image;
       textTab.disabled = busy && image;
-      imageStatus.textContent = busy ? 'Gemini가 사진을 읽고 있어요…' : batchImages.count ? `사진 ${batchImages.count}장 선택됨` : '선택된 사진이 없어요.';
-      settings.textContent = hasKey ? 'API 키·모델 설정' : 'Gemini API 키 등록';
+      const count = batchImages.items.length;
+      imageStatus.textContent = busy ? 'Gemini가 사진을 읽고 있어요…' : count ? `사진 ${count}장 선택됨` : '선택된 사진이 없어요.';
+      keyHint.classList.toggle('hidden', hasKey);
       action.textContent = image ? '사진 인식' : '검수 목록 보기';
-      action.disabled = image && (busy || !batchImages.count || !hasKey);
+      action.disabled = image && (busy || !count || !hasKey);
     }
 
     const card = openModal({
-      title: '일괄 등록',
+      title: '사진 등록',
       bodyNodes: [
         batchField('등록할 유형', mode),
         supportsImageImport ? el('div', { className: 'batch-tabs' }, [imageTab, textTab]) : null,
@@ -6305,16 +6734,45 @@ body.is-test-build .app-header {
       ],
       positive: '검수 목록 보기', negative: '닫기', keepOpenOnPositive: true,
       onPositive: () => tab === 'image' ? requestAnalysis() : preview(),
+      onClose: () => {
+        batchDialog = null;
+        clearBatchImages();
+      },
     });
     const action = card.querySelector('.modal-action-positive');
-    const dialog = { card, refresh, imageError, showImages() { tab = 'image'; imageError.textContent = ''; refresh(); } };
+    const dialog = { card, refresh, renderImages, imageError, showImages() { tab = 'image'; } };
     batchDialog = dialog;
+    renderImages();
     refresh();
+  }
+
+  function clearBatchImages() {
+    batchImages.items = [];
+    if (supportsImageImport) bridge.clearBatchImages(batchImages.revision);
+  }
+
+  function openBatchImagePreview(id, label, trigger) {
+    const image = el('img', { className: 'batch-lightbox-image hidden', alt: `${label} 확대 이미지` });
+    const status = el('p', { className: 'batch-lightbox-status', role: 'status', text: '사진을 불러오고 있어요…' });
+    const card = openModal({
+      title: `${label} 미리보기`,
+      bodyNodes: [status, image],
+      negative: null,
+      onClose: () => {
+        batchImagePreview = null;
+        trigger.focus();
+      },
+    });
+    card.classList.add('batch-lightbox');
+    card.querySelector('.modal-close-btn').focus();
+    batchImagePreview = { id, image, status };
+    bridge.getBatchImagePreview(id);
   }
 
   function openBatchReview(mode, rows) {
     const ruleMode = mode === B.RULES;
     const targetPeriod = ruleMode ? getSyncTargetPeriod() : null;
+    const syncPeriods = targetPeriod ? L.ruleSyncPeriods(state.ledger, targetPeriod.id) : [];
     const applyCurrent = el('input', { type: 'checkbox', checked: Boolean(targetPeriod) });
     let checks = B.review(rows, mode, state.ledger);
     const controls = rows.map((row, index) => {
@@ -6338,18 +6796,22 @@ body.is-test-build .app-header {
       }
       const kind = batchSelect([['', '선택'], [L.Kind.EXPENSE, '지출'], [L.Kind.INCOME, '수입']], row.kind,
         (event) => edit('kind', event.target.value));
+      const amount = createAmountInput({ value: row.amount });
+      amount.input.addEventListener('input', () => edit('amount', amount.input.value));
+      const account = input('계좌·카드', 'account');
       const notify = ruleMode ? toggle('고정비 알림', 'notify') : null;
       const card = el('section', { className: 'batch-review-row' }, [
         el('label', { className: 'checkbox-row' }, [select, el('span', { text: `${index + 1}번 항목 등록` })]),
         badges,
         input(ruleMode ? '일정 이름' : '거래 이름', 'name'),
+        ruleMode ? null : input('날짜', 'date', { type: 'date', min: L.FIRST_DATE, max: L.LAST_DATE }),
         el('div', { className: 'batch-fields' }, [
-          ruleMode ? input('매월 예정일 (1~31)', 'day', { type: 'number', min: 1, max: 31, inputmode: 'numeric' })
-            : input('날짜', 'date', { type: 'date', min: L.FIRST_DATE, max: L.LAST_DATE }),
+          ruleMode ? input('매월 예정일 (1~31)', 'day', { type: 'number', min: 1, max: 31, inputmode: 'numeric' }) : null,
           batchField('거래 유형', kind),
-          input('금액 (원)', 'amount', { inputmode: 'numeric' }),
-          input('계좌·카드', 'account'),
+          ruleMode ? null : account,
         ]),
+        batchField('금액 (원)', amount.box),
+        ruleMode ? account : null,
         ruleMode ? batchField('주말·공휴일 처리', batchSelect(Object.values(L.HolidayShift)
           .filter((value) => typeof value === 'string').map((value) => [value, L.HolidayShift.label(value)]),
           row.holidayShift, (event) => edit('holidayShift', event.target.value))) : null,
@@ -6385,7 +6847,7 @@ body.is-test-build .app-header {
         }
       });
       const count = checks.filter((check) => check.selected).length;
-      action.textContent = `선택한 ${count}건 일괄 등록`;
+      action.textContent = `선택한 ${count}건 등록`;
       action.disabled = count === 0;
     }
 
@@ -6393,11 +6855,11 @@ body.is-test-build .app-header {
       title: ruleMode ? '고정비 일정 검수' : '거래 내역 검수',
       bodyNodes: [
         targetPeriod ? el('label', { className: 'checkbox-row' }, [applyCurrent,
-          el('span', { text: `현재 관리 월(${L.monthLabel(targetPeriod.month)})에도 바로 반영` }),
+          el('span', { text: `${ruleSyncPeriodLabel(syncPeriods)}의 예정 거래에도 바로 반영` }),
         ]) : null,
         ...controls.map((control) => control.card),
       ],
-      positive: '일괄 등록', negative: '돌아가기', keepOpenOnPositive: true,
+      positive: '등록', negative: '돌아가기', keepOpenOnPositive: true,
       onPositive: () => {
         const periodId = applyCurrent.checked ? targetPeriod?.id : null;
         if (periodId && !state.ledger.periods.some((period) => period.id === periodId)) throw new Error('반영할 관리 월을 다시 선택해 주세요.');
@@ -6440,23 +6902,19 @@ body.is-test-build .app-header {
       }
     }
 
-    let end = existing ? existing.end : L.minDate(L.LAST_DATE, L.addDays(start, 29));
+    let end = existing ? existing.end : L.defaultPeriodEnd(start);
 
     function suggestedMonth(dateIso) {
       const { d } = L.parseDateParts(dateIso);
-      return L.yearMonthFromDate(d >= 25 ? L.addDays(dateIso, 7) : dateIso);
+      const month = L.yearMonthFromDate(dateIso);
+      return d + 7 > L.daysInMonth(month) && d >= 25 ? L.nextYearMonth(month) : month;
     }
 
     let month = existing ? existing.month : suggestedMonth(start);
     let monthPicked = Boolean(existing);
     let defaultCarry = existing ? existing.carry : L.carryFor(state.ledger, start, today);
 
-    const carryInput = el('input', {
-      type: 'number',
-      className: 'field-input',
-      value: String(defaultCarry),
-    });
-    carryInput.addEventListener('focus', () => carryInput.select());
+    const carryInput = createAmountInput({ value: defaultCarry, allowNegative: true, selectOnFocus: true });
 
     const startInput = el('input', {
       type: 'date',
@@ -6470,8 +6928,8 @@ body.is-test-build .app-header {
       if (existing) return;
       try {
         const revised = L.carryFor(state.ledger, newStart, today);
-        if (carryInput.value.trim() === String(defaultCarry)) {
-          carryInput.value = String(revised);
+        if (carryInput.input.value.replace(/,/g, '') === String(defaultCarry)) {
+          carryInput.setValue(revised);
         }
         defaultCarry = revised;
       } catch (_) {
@@ -6534,7 +6992,7 @@ body.is-test-build .app-header {
     const startHint = !existing
       ? el('div', {
           className: 'field-hint',
-          text: '기본 기간은 시작일로부터 30일이며, 생성 후 기간 수정에서 늘리거나 줄일 수 있어요.',
+          text: '1일에 시작하면 해당 월 말일까지, 그 외에는 다음 달의 시작일 전날까지예요. 다음 달에 해당 날짜가 없으면 말일까지로 정해지며, 생성 후 기간 수정에서 조정할 수 있어요.',
         })
       : null;
 
@@ -6594,7 +7052,7 @@ body.is-test-build .app-header {
       updatePeriodMeta();
     }
 
-    bodyNodes.push(fieldGroup('전월 이월금', carryInput));
+    bodyNodes.push(fieldGroup('전월 이월금', carryInput.box));
 
     // Item 3: Only direct previous period (when nextPeriod exists) can optionally sync carry
     if (existing && nextPeriod) {
@@ -6685,7 +7143,7 @@ body.is-test-build .app-header {
       onPositive: () => {
         if (!startInput.value) throw new Error('올바른 시작일을 선택해 주세요.');
         start = startInput.value;
-        const carryValue = parseSignedInt(carryInput.value, '전월 이월금을 입력해 주세요.');
+        const carryValue = parseSignedInt(carryInput.input.value, '전월 이월금을 입력해 주세요.');
         if (!existing) {
           const next = L.startPeriod(state.ledger, month, titleInput.value, start, carryValue, today);
           const created = next.periods.find((p) => p.month === month);
@@ -6730,40 +7188,29 @@ body.is-test-build .app-header {
   }
 
   function openCarryDialog(period) {
-    const carryInput = el('input', {
-      type: 'number',
-      className: 'field-input',
-      value: String(period.carry),
-    });
-    carryInput.addEventListener('focus', () => carryInput.select());
+    const carryInput = createAmountInput({ value: period.carry, allowNegative: true, selectOnFocus: true });
 
     openModal({
       title: '전월 이월금 수정',
       bodyNodes: [
         el('div', { className: 'modal-note', text: `${L.monthLabel(period.month)} · ${period.title}` }),
-        fieldGroup('전월 이월금', carryInput),
+        fieldGroup('전월 이월금', carryInput.box),
       ],
       onPositive: () => {
-        const value = parseSignedInt(carryInput.value, '전월 이월금을 입력해 주세요.');
+        const value = parseSignedInt(carryInput.input.value, '전월 이월금을 입력해 주세요.');
         commit(L.updateCarry(state.ledger, period.id, value));
       },
     });
   }
 
   function openBudgetDialog() {
-    const costInput = el('input', {
-      type: 'number',
-      inputmode: 'numeric',
-      className: 'field-input',
-      value: String(state.ledger.spendBudget),
-    });
-    costInput.addEventListener('focus', () => costInput.select());
+    const costInput = createAmountInput({ value: state.ledger.spendBudget, selectOnFocus: true });
 
     openModal({
       title: '소비 1회 예산 관리',
-      bodyNodes: [fieldGroup('소비 1회 예산', costInput)],
+      bodyNodes: [fieldGroup('소비 1회 예산', costInput.box)],
       onPositive: () => {
-        const value = parsePositiveAmount(costInput.value);
+        const value = parsePositiveAmount(costInput.input.value);
         commit({ ...state.ledger, spendBudget: value });
       },
     });
@@ -6801,11 +7248,49 @@ body.is-test-build .app-header {
     };
   }
 
+  function ruleSyncPeriodLabel(periods) {
+    const month = L.monthLabel(periods[0].month);
+    return periods.length > 1 ? `현재 및 이후 관리 월(${month} 외 ${periods.length - 1}개)` : `현재 관리 월(${month})`;
+  }
+
+  function ruleSaveMessage(rule, before, after, targetPeriod, today) {
+    const saved = `'${rule.name}' 일정을 저장했어요.`;
+    if (!targetPeriod) return saved;
+    const periods = L.ruleSyncPeriods(after, targetPeriod.id);
+    const fields = ['date', 'due', 'amount', 'name', 'account', 'kind', 'unconfirmed'];
+    const applied = [];
+    let hasUpcoming = false;
+    for (const period of periods) {
+      const oldEntries = before.periods.find((p) => p.id === period.id).entries;
+      const previous = new Map(oldEntries.filter((e) => e.ruleId === rule.id).map((e) => [e.id, e]));
+      const matching = period.entries.filter((e) => e.ruleId === rule.id);
+      hasUpcoming ||= matching.some((e) => e.date >= today || e.unconfirmed);
+      const changed = matching.filter((e) => {
+        const old = previous.get(e.id);
+        return !old || fields.some((field) => e[field] !== old[field]);
+      });
+      if (changed.length) applied.push({ period, changed });
+    }
+    if (applied.length > 1) return `'${rule.name}' 일정을 관리 월 ${applied.length}곳에 반영했어요.`;
+    if (!applied.length) {
+      return hasUpcoming ? saved : `${saved} 적용할 날짜가 없어 새 관리 월부터 반영돼요.`;
+    }
+    const { period, changed } = applied[0];
+    const month = L.monthLabel(period.month);
+    if (changed.length > 1) return `'${rule.name}' 일정을 ${month} 관리 월에 ${changed.length}건 반영했어요.`;
+    const { date, kind } = changed[0];
+    const when = date > today ? `${L.shortDate(date)}(예정)` : date === today ? `오늘(${L.shortDate(date)})` : L.shortDate(date);
+    return `${month} 관리 월 ${when} ${L.Kind.label(kind)}에 '${rule.name}' 일정을 반영했어요.`;
+  }
+
   function openRuleDialog(rule) {
     const today = L.seoulToday();
     const targetPeriod = getSyncTargetPeriod();
+    const syncPeriods = targetPeriod ? L.ruleSyncPeriods(state.ledger, targetPeriod.id) : [];
     let kind = rule ? rule.kind : L.Kind.EXPENSE;
-    let day = rule ? rule.day : L.parseDateParts(today).d;
+    const tomorrow = today < L.LAST_DATE ? L.addDays(today, 1) : today;
+    const suggestedDate = targetPeriod ? L.clampDate(tomorrow, targetPeriod.start, targetPeriod.end) : tomorrow;
+    let day = rule ? rule.day : L.parseDateParts(suggestedDate).d;
     let holidayShift = rule ? L.normalizeHolidayShift(rule) : L.HolidayShift.NONE;
 
     const HOLIDAY_SHIFT_OPTIONS = [
@@ -6897,20 +7382,18 @@ body.is-test-build .app-header {
       holidayShiftBtn.disabled = isAllowance;
       holidayShiftBtn.textContent = isAllowance ? '관리 월 시작일 기준' : L.HolidayShift.label(holidayShift);
       if (targetPeriod) {
+        const label = ruleSyncPeriodLabel(syncPeriods);
         applyCurrentLabel.textContent = isAllowance
-          ? `현재 관리 월(${L.monthLabel(targetPeriod.month)} · 시작일 ${L.shortDate(targetPeriod.start)})에도 바로 반영`
-          : `현재 관리 월(${L.monthLabel(targetPeriod.month)})의 예정 거래에도 바로 반영`;
+          ? `${label}의 시작일에도 바로 반영`
+          : `${label}의 예정 거래에도 바로 반영`;
       }
     }
 
     allowanceCheck.addEventListener('change', updateDayUi);
     updateDayUi();
 
-    const amountInput = el('input', {
-      type: 'number',
-      inputmode: 'numeric',
-      className: 'field-input',
-      value: rule ? String(rule.amount) : '',
+    const amountInput = createAmountInput({
+      value: rule?.amount,
       placeholder: '예상 금액 (원)',
     });
 
@@ -7040,7 +7523,7 @@ body.is-test-build .app-header {
         variableRow,
         fieldGroup('매월 예정일', dayBtn),
         holidayShiftGroup,
-        fieldGroup('예상 금액', amountInput),
+        fieldGroup('예상 금액', amountInput.box),
         extraAccordion.el,
         applyCurrentRow,
       ],
@@ -7055,7 +7538,7 @@ body.is-test-build .app-header {
           name: title,
           kind,
           day,
-          amount: parsePositiveAmount(amountInput.value),
+          amount: parsePositiveAmount(amountInput.input.value),
           account: accountInput.value.trim(),
           variable: variableCheck.checked,
           holidayShift: resolvedShift,
@@ -7063,20 +7546,12 @@ body.is-test-build .app-header {
           notify: isExpense ? notifyCheck.checked : false,
         };
         const applyToCurrent = Boolean(targetPeriod && applyCurrentCheck.checked);
-        commit(
-          L.saveRule(
-            state.ledger,
-            updatedRule,
-            allowanceCheck.checked,
-            today,
-            applyToCurrent,
-            targetPeriod ? targetPeriod.id : null
-          )
+        const before = state.ledger;
+        const next = L.saveRule(
+          before, updatedRule, allowanceCheck.checked, today, applyToCurrent, targetPeriod?.id
         );
-        if (allowanceCheck.checked && applyToCurrent && targetPeriod) {
-          const suffix = targetPeriod.start > today ? '예정 수입으로 반영했어요.' : '수입으로 반영했어요.';
-          showToast(`${L.monthLabel(targetPeriod.month)} 시작일(${L.shortDate(targetPeriod.start)}) ${suffix}`);
-        }
+        commit(next);
+        showToast(ruleSaveMessage(updatedRule, before, next, applyToCurrent ? targetPeriod : null, today));
       },
     });
   }
@@ -7108,13 +7583,7 @@ body.is-test-build .app-header {
         })
       : null;
 
-    const amountInput = el('input', {
-      type: 'number',
-      inputmode: 'numeric',
-      className: 'field-input',
-      value: entry ? String(entry.amount) : draft?.amount ?? '',
-    });
-    amountInput.addEventListener('focus', () => amountInput.select());
+    const amountInput = createAmountInput({ value: entry?.amount ?? draft?.amount, selectOnFocus: true });
 
     const memoInput = el('input', {
       type: 'text',
@@ -7140,7 +7609,7 @@ body.is-test-build .app-header {
           '일반 지출',
           (idx) => {
             prepaid = idx >= 0 ? candidates[idx] : null;
-            if (!draft) amountInput.value = prepaid ? String(prepaid.amount) : '';
+            if (!draft) amountInput.setValue(prepaid?.amount);
             prepayBtn.textContent = prepaid ? `고정비 미리 결제 · ${prepaid.name}` : '고정비 미리 결제';
           }
         );
@@ -7153,7 +7622,7 @@ body.is-test-build .app-header {
       if (prepaid && (!visible || date >= prepaid.date)) {
         prepaid = null;
         prepayBtn.textContent = '고정비 미리 결제';
-        if (!draft) amountInput.value = '';
+        if (!draft) amountInput.setValue('');
       }
     }
 
@@ -7174,7 +7643,7 @@ body.is-test-build .app-header {
           text: `${L.shortDate(entry.date)} · ${entry.name}${entry.account ? ` · ${entry.account}` : ''}`,
         })
       );
-      bodyNodes.push(fieldGroup('실제 결제 금액', amountInput));
+      bodyNodes.push(fieldGroup('실제 결제 금액', amountInput.box));
       bodyNodes.push(fieldGroup('메모', memoInput));
     } else {
       if (dayIso && !entry && !draft) {
@@ -7238,7 +7707,7 @@ body.is-test-build .app-header {
       }
 
       if (!entry) bodyNodes.push(prepayBtn);
-      bodyNodes.push(fieldGroup('금액', amountInput));
+      bodyNodes.push(fieldGroup('금액', amountInput.box));
       if (fixed) {
         const entryExtra = createAccordion('추가 옵션', [fieldGroup('입출금 계좌', accountInput)]);
         const syncEntryExtra = () => {
@@ -7269,7 +7738,7 @@ body.is-test-build .app-header {
         if (!kind) throw new Error('거래 유형을 선택해 주세요.');
         if (draft && !dateInput.value) throw new Error('날짜를 선택해 주세요.');
         if (dateInput && dateInput.value) date = dateInput.value;
-        const value = parsePositiveAmount(amountInput.value);
+        const value = parsePositiveAmount(amountInput.input.value);
         const memoText = memoInput.value.trim();
         let updated;
         if (prepaid) {
@@ -7380,12 +7849,39 @@ body.is-test-build .app-header {
     showToast(msg || '가계부 JSON 백업을 읽지 못했어요.');
   };
 
-  global.jokjebiOnBatchImages = function (count, revision, shared, error) {
-    batchImages = { count, revision };
+  global.jokjebiOnBatchImages = function (items, revision, shared, error) {
+    batchImages = { items: shared || batchDialog ? items : [], revision };
     if (shared) openBatchImport(B.ENTRIES, true);
-    if (!batchDialog || !state.modalStack.includes(batchDialog.card)) return;
+    if (!batchDialog) {
+      if (shared) clearBatchImages();
+      return;
+    }
     batchDialog.imageError.textContent = error;
+    batchDialog.renderImages();
     batchDialog.refresh();
+  };
+
+  global.jokjebiOnBatchThumbnail = function (id, thumbnail) {
+    const item = batchImages.items.find((image) => image.id === id);
+    if (!item) return;
+    item.thumbnail = thumbnail;
+    const image = batchDialog?.card.querySelector(`[data-batch-image-id="${id}"]`);
+    if (image) {
+      image.src = thumbnail;
+      image.classList.remove('hidden');
+    }
+  };
+
+  global.jokjebiOnBatchImagePreview = function (id, preview) {
+    if (batchImagePreview?.id !== id) return;
+    const { image, status } = batchImagePreview;
+    if (!preview) {
+      status.textContent = '사진을 열지 못했어요. 사진을 다시 선택해 주세요.';
+      return;
+    }
+    image.src = preview;
+    image.classList.remove('hidden');
+    status.classList.add('hidden');
   };
 
   global.jokjebiOnBatchAnalysis = function (id, raw, error) {
@@ -7417,12 +7913,16 @@ body.is-test-build .app-header {
     }
   });
   window.addEventListener('focus', syncRenderedDayIfChanged);
-  window.addEventListener('online', () => cloud?.schedule(0));
+  function refreshServices() {
+    if (managed) cloud?.refresh();
+    else cloud?.schedule(0);
+  }
+  window.addEventListener('online', refreshServices);
   setInterval(syncRenderedDayIfChanged, 20000);
   if (cloud) setInterval(() => {
-    if (!document.hidden) cloud.schedule(0);
+    if (!document.hidden) refreshServices();
   }, 60000);
-  global.jokjebiCloudResume = () => cloud?.schedule(0);
+  global.jokjebiCloudResume = refreshServices;
 
   // Boot
   loadInitialLedger();

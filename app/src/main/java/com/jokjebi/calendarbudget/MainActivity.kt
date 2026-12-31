@@ -59,7 +59,7 @@ class MainActivity : Activity() {
     private val batchPreviewIo = Executors.newSingleThreadExecutor()
     private val cloudIo = Executors.newSingleThreadExecutor()
     private val cloud by lazy { CloudSync(applicationContext) }
-    private val gemini by lazy { GeminiScreenshotImport(applicationContext) }
+    private val gemini by lazy { GeminiScreenshotImport(applicationContext, cloud) }
     private lateinit var webView: WebView
     private var exporting = false
     private var awaitingDestination = false
@@ -96,6 +96,7 @@ class MainActivity : Activity() {
         @Suppress("DEPRECATION")
         if (Build.VERSION.SDK_INT < 35) window.setDecorFitsSystemWindows(false)
 
+        if (BuildConfig.IS_ADMIN_APP) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
         val paperColor = Color.rgb(251, 246, 247)
         val frame = FrameLayout(this)
         frame.setBackgroundColor(paperColor)
@@ -189,6 +190,7 @@ class MainActivity : Activity() {
 
     override fun onStop() {
         DetectedEntryStore.preferences(this).unregisterOnSharedPreferenceChangeListener(detectionListener)
+        if (BuildConfig.IS_ADMIN_APP && webReady) webView.evaluateJavascript("window.jokjebiLockAdmin?.()", null)
         super.onStop()
     }
 
@@ -365,13 +367,19 @@ class MainActivity : Activity() {
 
     private inner class Bridge {
         @JavascriptInterface
-        fun getBatchGeminiSettings(): String = gemini.settingsForWeb()
+        fun isAdminBuild(): Boolean = BuildConfig.IS_ADMIN_APP
 
         @JavascriptInterface
-        fun saveBatchGeminiSettings(key: String, model: String): String = gemini.saveSettings(key, model)
+        fun versionCode(): Int = BuildConfig.VERSION_CODE
 
         @JavascriptInterface
-        fun clearBatchGeminiKey(): Boolean = gemini.clearKey()
+        fun getBatchGeminiSettings(): String = if (BuildConfig.IS_TEST_ENV) gemini.settingsForWeb() else "{}"
+
+        @JavascriptInterface
+        fun saveBatchGeminiSettings(key: String, model: String): String = if (BuildConfig.IS_TEST_ENV) gemini.saveSettings(key, model) else "사용할 수 없어요."
+
+        @JavascriptInterface
+        fun clearBatchGeminiKey(): Boolean = BuildConfig.IS_TEST_ENV && gemini.clearKey()
 
         @JavascriptInterface
         fun pickBatchImages() = runOnUiThread { openBatchImagePicker() }
