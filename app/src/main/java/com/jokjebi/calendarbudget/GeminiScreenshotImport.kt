@@ -25,10 +25,12 @@ private const val MAX_RESPONSE_BYTES = 2 * 1024 * 1024
 private const val KEY = "apiKey"
 private const val MODEL = "model"
 
+internal val GEMINI_API_KEY_REGEX = Regex("[a-zA-Z0-9._~+/=-]{1,512}")
+
 internal class GeminiScreenshotImport(private val context: Context) {
     private val settings = context.getSharedPreferences("gemini_screenshot_import", Context.MODE_PRIVATE)
     private val validModel = Regex("[a-zA-Z0-9][a-zA-Z0-9._-]{0,119}")
-    private val validKey = Regex("[a-zA-Z0-9_-]{1,256}")
+    private val validKey = GEMINI_API_KEY_REGEX
 
     fun settingsForWeb(): String = JSONObject()
         .put("hasKey", !settings.getString(KEY, null).isNullOrEmpty())
@@ -37,11 +39,12 @@ internal class GeminiScreenshotImport(private val context: Context) {
         .toString()
 
     fun saveSettings(key: String, modelName: String): String {
-        val model = modelName.removePrefix("models/").ifBlank { DEFAULT_GEMINI_MODEL }
+        val trimmedKey = key.trim()
+        val model = modelName.trim().removePrefix("models/").ifBlank { DEFAULT_GEMINI_MODEL }
         if (!validModel.matches(model)) return "올바른 Gemini 모델명을 입력해 주세요."
-        if (key.isNotEmpty() && !validKey.matches(key)) return "Gemini API 키를 확인해 주세요."
+        if (trimmedKey.isNotEmpty() && !validKey.matches(trimmedKey)) return "Gemini API 키를 확인해 주세요."
         val editor = settings.edit().putString(MODEL, model)
-        if (key.isNotEmpty()) editor.putString(KEY, key)
+        if (trimmedKey.isNotEmpty()) editor.putString(KEY, trimmedKey)
         return if (editor.commit()) "" else "Gemini 설정을 저장하지 못했어요."
     }
 
