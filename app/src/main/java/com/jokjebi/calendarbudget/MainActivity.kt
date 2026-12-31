@@ -50,10 +50,13 @@ private const val ASSET_PREFIX = "$ASSET_ORIGIN/assets/"
 private const val APP_URL = "${ASSET_PREFIX}index.html"
 
 class MainActivity : Activity() {
+    private class BatchImage(val id: Int, val uri: Uri, var thumbnail: String = "")
+
     private val store by lazy { LedgerStore(File(filesDir, "ledger.json")) }
     private val exportFile by lazy { File(cacheDir, "ledger-export") }
     private val io = Executors.newSingleThreadExecutor()
     private val batchIo = Executors.newSingleThreadExecutor()
+    private val batchPreviewIo = Executors.newSingleThreadExecutor()
     private val cloudIo = Executors.newSingleThreadExecutor()
     private val cloud by lazy { CloudSync(applicationContext) }
     private val gemini by lazy { GeminiScreenshotImport(applicationContext) }
@@ -62,10 +65,12 @@ class MainActivity : Activity() {
     private var awaitingDestination = false
     private var webReady = false
     private var pendingDetectedId: String? = null
-    private var batchImages = emptyList<Uri>()
+    private var batchImages = emptyList<BatchImage>()
+    private var nextBatchImageId = 0
     private var batchImageRevision = 0
+    private var batchShareRevision = 0
     private var batchAnalysisRunning = false
-    private var batchPickerOpen = false
+    private var batchPickerRevision: Int? = null
     private var pendingBatchImageEvent: Pair<Boolean, String>? = null
     private val detectionListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key == DetectedEntryStore.ENTRIES_KEY) refreshAutoDetect(includeSettings = false)
@@ -77,13 +82,13 @@ class MainActivity : Activity() {
         AlarmScheduler.ensureChannel(this)
         pendingDetectedId = savedInstanceState?.getString(EXTRA_DETECTED_ENTRY_ID)
         readDetectedIntent(intent)
-        batchPickerOpen = savedInstanceState?.getBoolean("batchPickerOpen") == true
         if (savedInstanceState == null) {
             readBatchShare(intent)
         } else {
             val restoredImages = savedInstanceState.getStringArrayList("batchImages").orEmpty().map(Uri::parse)
             if (restoredImages.isNotEmpty()) updateBatchImages(restoredImages, shared = true)
         }
+        if (savedInstanceState?.getBoolean("batchPickerOpen") == true) batchPickerRevision = batchImageRevision
         awaitingDestination = savedInstanceState?.getBoolean("awaitingDestination") == true
         exporting = awaitingDestination
         if (!exporting) exportFile.delete()
@@ -221,51 +226,87 @@ class MainActivity : Activity() {
     }
 
     @Suppress("DEPRECATION") // Uri type is checked before reading and the decoder validates image contents.
-    private fun imageUris(intent: Intent): List<Uri> = when {
+    private fun imageUris(intent: Intent): List<Uri> = (when {
         intent.clipData != null -> intent.clipData!!.let { clip ->
-            val firstItems = minOf(clip.itemCount, MAX_IMPORT_IMAGES + 1)
-            (0 until firstItems).map { clip.getItemAt(it).uri ?: Uri.EMPTY }
+            (0 until clip.itemCount).asSequence().map { clip.getItemAt(it).uri ?: Uri.EMPTY }
         }
-        intent.action == Intent.ACTION_SEND -> listOfNotNull(intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM))
+        intent.action == Intent.ACTION_SEND -> sequenceOf(intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM) ?: Uri.EMPTY)
         intent.action == Intent.ACTION_SEND_MULTIPLE -> intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)
-            .orEmpty().take(MAX_IMPORT_IMAGES + 1)
-        else -> listOfNotNull(intent.data)
-    }
+            .orEmpty().asSequence()
+        else -> sequenceOf(intent.data ?: Uri.EMPTY)
+    }).distinct().take(MAX_IMPORT_IMAGES + 1).toList()
 
     private fun updateBatchImages(images: List<Uri>, shared: Boolean) {
-        val error = when {
-            images.size > MAX_IMPORT_IMAGES -> "사진은 한 번에 최대 ${MAX_IMPORT_IMAGES}장까지 선택할 수 있어요."
-            images.isEmpty() || images.any { it.scheme != "content" } -> "선택한 사진을 열 수 없어요. 다시 선택해 주세요."
-            else -> ""
+        val existing = if (shared) emptyList() else batchImages
+        if (images.isEmpty() || images.any { it.scheme != "content" }) {
+            setBatchImages(existing, shared, "선택한 사진을 열 수 없어요. 다시 선택해 주세요.")
+            return
         }
-        batchImages = if (error.isEmpty()) images.distinct() else emptyList()
+        val existingUris = existing.map { it.uri }.toSet()
+        val additions = images.filterNot { it in existingUris }
+        val remaining = MAX_IMPORT_IMAGES - existing.size
+        val error = if (additions.size > remaining) "사진은 최대 ${MAX_IMPORT_IMAGES}장까지 추가할 수 있어요." else ""
+        setBatchImages(existing + additions.take(remaining).map { BatchImage(++nextBatchImageId, it) }, shared, error)
+    }
+
+    private fun setBatchImages(images: List<BatchImage>, shared: Boolean = false, error: String = "") {
+        val added = images.filterNot { it in batchImages }
+        batchImages = images
         batchImageRevision++
+        if (shared) batchShareRevision = batchImageRevision
         pendingBatchImageEvent = (shared || !webReady) to error
         deliverBatchImages()
+        added.forEach { image ->
+            batchPreviewIo.execute {
+                val thumbnail = runCatching { gemini.imagePreview(image.uri, maxEdge = 200, quality = 72) }.getOrDefault("")
+                runOnUiThread {
+                    if (image !in batchImages) return@runOnUiThread
+                    image.thumbnail = thumbnail
+                    if (webReady && thumbnail.isNotEmpty()) {
+                        webView.evaluateJavascript("window.jokjebiOnBatchThumbnail?.(${image.id}, ${JSONObject.quote(thumbnail)})", null)
+                    }
+                }
+            }
+        }
     }
 
     private fun deliverBatchImages() {
         if (!webReady) return
         val (shared, error) = pendingBatchImageEvent ?: return
         pendingBatchImageEvent = null
+        val images = JSONArray().apply {
+            batchImages.forEach { put(JSONObject().put("id", it.id).put("thumbnail", it.thumbnail)) }
+        }
         webView.evaluateJavascript(
-            "window.jokjebiOnBatchImages?.(${batchImages.size}, $batchImageRevision, $shared, ${JSONObject.quote(error)})", null,
+            "window.jokjebiOnBatchImages?.($images, $batchImageRevision, $shared, ${JSONObject.quote(error)})", null,
         )
     }
 
     private fun openBatchImagePicker() {
-        if (batchPickerOpen || batchAnalysisRunning) return
+        if (batchPickerRevision != null || batchAnalysisRunning) return
         if (Build.VERSION.SDK_INT >= 33) {
             val photoPicker = Intent(MediaStore.ACTION_PICK_IMAGES).setType("image/*")
                 .putExtra(MediaStore.EXTRA_PICK_IMAGES_MAX, MAX_IMPORT_IMAGES)
             if (pick(photoPicker, PICK_IMPORT_IMAGES, showFailure = false)) {
-                batchPickerOpen = true
+                batchPickerRevision = batchImageRevision
                 return
             }
         }
         val documentPicker = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
             .setType("image/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
-        batchPickerOpen = pick(documentPicker, PICK_IMPORT_IMAGES)
+        if (pick(documentPicker, PICK_IMPORT_IMAGES)) batchPickerRevision = batchImageRevision
+    }
+
+    private fun loadBatchImagePreview(id: Int) {
+        val image = batchImages.find { it.id == id } ?: return
+        batchPreviewIo.execute {
+            val preview = runCatching { gemini.imagePreview(image.uri, maxEdge = 1200, quality = 85) }.getOrDefault("")
+            runOnUiThread {
+                if (webReady && image in batchImages) {
+                    webView.evaluateJavascript("window.jokjebiOnBatchImagePreview?.($id, ${JSONObject.quote(preview)})", null)
+                }
+            }
+        }
     }
 
     private fun analyzeBatchImages(id: Int, revision: Int, prompt: String, schema: String) {
@@ -273,7 +314,7 @@ class MainActivity : Activity() {
             deliverBatchAnalysis(id, "", "선택한 사진을 확인한 뒤 다시 시도해 주세요.")
             return
         }
-        val selected = batchImages
+        val selected = batchImages.map { it.uri }
         batchAnalysisRunning = true
         batchIo.execute {
             val result = runCatching { gemini.analyze(selected, prompt, schema) }
@@ -336,13 +377,27 @@ class MainActivity : Activity() {
         fun pickBatchImages() = runOnUiThread { openBatchImagePicker() }
 
         @JavascriptInterface
+        fun removeBatchImage(id: Int) = runOnUiThread {
+            if (!batchAnalysisRunning && batchImages.any { it.id == id }) setBatchImages(batchImages.filterNot { it.id == id })
+        }
+
+        @JavascriptInterface
+        fun clearBatchImages(revision: Int) = runOnUiThread {
+            // A share that arrived after the web dialog closed belongs to a new selection.
+            if (revision >= batchShareRevision) setBatchImages(emptyList())
+        }
+
+        @JavascriptInterface
+        fun getBatchImagePreview(id: Int) = runOnUiThread { loadBatchImagePreview(id) }
+
+        @JavascriptInterface
         fun analyzeBatchImages(id: Int, revision: Int, prompt: String, schema: String) = runOnUiThread {
             this@MainActivity.analyzeBatchImages(id, revision, prompt, schema)
         }
 
         @JavascriptInterface
         fun copyBatchPrompt(prompt: String) = runOnUiThread {
-            getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("일괄 등록 프롬프트", prompt))
+            getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("사진 등록 프롬프트", prompt))
             if (Build.VERSION.SDK_INT < 33) message("AI 프롬프트를 복사했어요.")
         }
 
@@ -530,8 +585,9 @@ class MainActivity : Activity() {
             }
             OPEN_BACKUP -> if (uri != null) readBackup(uri)
             PICK_IMPORT_IMAGES -> {
-                batchPickerOpen = false
-                if (resultCode == RESULT_OK && data != null) {
+                val revision = batchPickerRevision
+                batchPickerRevision = null
+                if (revision == batchImageRevision && resultCode == RESULT_OK && data != null) {
                     val images = runCatching { imageUris(data) }.getOrDefault(emptyList())
                     updateBatchImages(images, shared = false)
                 }
@@ -607,8 +663,8 @@ class MainActivity : Activity() {
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putBoolean("awaitingDestination", awaitingDestination)
         outState.putString(EXTRA_DETECTED_ENTRY_ID, pendingDetectedId)
-        outState.putStringArrayList("batchImages", ArrayList(batchImages.map(Uri::toString)))
-        outState.putBoolean("batchPickerOpen", batchPickerOpen)
+        outState.putStringArrayList("batchImages", ArrayList(batchImages.map { it.uri.toString() }))
+        outState.putBoolean("batchPickerOpen", batchPickerRevision == batchImageRevision)
         super.onSaveInstanceState(outState)
     }
 
@@ -617,6 +673,7 @@ class MainActivity : Activity() {
         webView.removeJavascriptInterface("JokjebiAndroid")
         webView.destroy()
         batchIo.shutdownNow()
+        batchPreviewIo.shutdownNow()
         cloudIo.shutdownNow()
         io.shutdown()
         super.onDestroy()

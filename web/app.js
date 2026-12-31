@@ -30,7 +30,8 @@
     closeInfoPopover: null,
   };
   let batchDialog = null;
-  let batchImages = { count: 0, revision: 0 };
+  let batchImages = { items: [], revision: 0 };
+  let batchImagePreview = null;
   let batchRequest = null;
   let batchRequestId = 0;
   const cloud = global.JokjebiCloudSync.create(bridge, {
@@ -1744,15 +1745,18 @@
   });
 
   // Modal Engine
+  const modalCloseHandlers = new WeakMap();
+
   function clearChildren(node) {
     while (node.firstChild) node.removeChild(node.firstChild);
   }
 
   function closeAllModals() {
-    state.modalStack = [];
+    const cards = state.modalStack.splice(0).reverse();
     clearChildren(els.modalRoot);
     els.modalRoot.classList.add('hidden');
     els.modalRoot.setAttribute('aria-hidden', 'true');
+    cards.forEach((card) => modalCloseHandlers.get(card)?.());
     cloud?.schedule();
   }
 
@@ -1765,7 +1769,7 @@
   }
 
   function popModal() {
-    state.modalStack.pop();
+    const card = state.modalStack.pop();
     clearChildren(els.modalRoot);
     if (state.modalStack.length === 0) {
       els.modalRoot.classList.add('hidden');
@@ -1774,6 +1778,7 @@
     } else {
       els.modalRoot.appendChild(state.modalStack[state.modalStack.length - 1]);
     }
+    modalCloseHandlers.get(card)?.();
   }
 
   let backdropDown = false;
@@ -1795,6 +1800,7 @@
     positiveDisabled = false,
     keepOpenOnPositive = false,
     onPositive,
+    onClose,
   }) {
     const card = el('div', { className: 'modal-card', role: 'dialog', 'aria-modal': 'true' });
     card.appendChild(
@@ -1855,6 +1861,7 @@
       );
     }
     card.appendChild(actions);
+    if (onClose) modalCloseHandlers.set(card, onClose);
     pushModal(card);
     return card;
   }
@@ -2055,7 +2062,7 @@
 
   function batchButton(mode) {
     return el('button', {
-      type: 'button', className: 'btn btn-compact', text: '일괄 등록', disabled: Boolean(state.loadError),
+      type: 'button', className: 'btn btn-compact', text: '사진 등록', disabled: Boolean(state.loadError),
       onClick: () => openBatchImport(mode),
     });
   }
@@ -2072,8 +2079,7 @@
     return select;
   }
 
-  function openGeminiSettings(onChange) {
-    if (typeof onChange !== 'function') onChange = null;
+  function openGeminiSettings() {
     const config = JSON.parse(bridge.getBatchGeminiSettings());
     const key = el('input', {
       type: 'password', className: 'field-input', autocomplete: 'off',
@@ -2095,7 +2101,6 @@
         action: () => {
           if (!bridge.clearBatchGeminiKey()) { showToast('API 키를 삭제하지 못했어요.'); return; }
           popModal();
-          onChange?.();
           showToast('API 키를 삭제했어요.');
         },
       } : null,
@@ -2103,7 +2108,6 @@
         const error = bridge.saveBatchGeminiSettings(key.value.trim(), model.value.trim());
         if (error) throw new Error(error);
         key.value = '';
-        onChange?.();
         showToast('Gemini 설정을 저장했어요.');
       },
     });
@@ -2138,8 +2142,11 @@
       showToast('백업 파일을 불러온 뒤 기록을 저장할 수 있어요.');
       return;
     }
-    if (shared && batchDialog && batchDialog.card === state.modalStack.at(-1)) {
-      batchDialog.showImages();
+    if (batchDialog) {
+      if (shared) {
+        while (batchDialog.card !== state.modalStack.at(-1)) popModal();
+        batchDialog.showImages();
+      }
       return;
     }
 
@@ -2154,14 +2161,15 @@
     const textError = el('div', { className: 'batch-error', role: 'status' });
     const imageError = el('div', { className: 'batch-error', role: 'status' });
     const imageStatus = el('div', { className: 'field-hint', role: 'status' });
+    const keyHint = el('p', { className: 'field-hint', text: '설정의 Gemini 캡처 인식에서 API 키를 등록해 주세요.' });
+    const thumbnails = el('div', { className: 'batch-thumbnails' });
     const imageTab = el('button', { type: 'button', className: 'btn', text: '캡처 자동 인식', onClick: () => { tab = 'image'; refresh(); } });
     const textTab = el('button', { type: 'button', className: 'btn', text: '결과 붙여넣기', onClick: () => { tab = 'text'; refresh(); } });
     const pick = el('button', { type: 'button', className: 'btn', text: '갤러리에서 선택', onClick: () => bridge.pickBatchImages() });
-    const settings = el('button', { type: 'button', className: 'btn', text: 'API 키·모델 설정', onClick: () => openGeminiSettings(refresh) });
     const imagePanel = el('div', { className: 'batch-panel' }, [
       el('p', { className: 'field-hint', text: '갤러리에서 최대 5장을 선택하거나 다른 앱의 공유 메뉴에서 보내세요.' }),
-      el('div', { className: 'batch-actions' }, [pick, settings]),
-      imageStatus, imageError,
+      el('div', { className: 'batch-actions' }, [pick]),
+      thumbnails, imageStatus, keyHint, imageError,
     ]);
     const textPanel = el('div', { className: 'batch-panel' }, [
       el('p', { className: 'field-hint', text: 'AI에 캡처와 프롬프트를 보내고, 받은 결과를 아래에 붙여넣으세요.' }),
@@ -2183,10 +2191,10 @@
     }
 
     function requestAnalysis() {
-      const { count, revision } = batchImages;
+      const { items, revision } = batchImages;
       const chosenMode = mode.value;
       openConfirmDialog('Gemini로 이미지 보내기',
-        `사진 ${count}장을 Google Gemini로 보내 인식할까요? 사진에 계좌번호 등 민감한 정보가 있는지 확인해 주세요. API 사용량에 따라 요금이 발생할 수 있어요.`,
+        `사진 ${items.length}장을 Google Gemini로 보내 인식할까요? 사진에 계좌번호 등 민감한 정보가 있는지 확인해 주세요. API 사용량에 따라 요금이 발생할 수 있어요.`,
         '전송하고 인식', () => {
           if (revision !== batchImages.revision || batchRequest) {
             showToast('선택한 사진을 확인한 뒤 다시 시도해 주세요.');
@@ -2200,6 +2208,24 @@
         });
     }
 
+    function renderImages() {
+      thumbnails.replaceChildren(...batchImages.items.map(({ id, thumbnail }, index) => {
+        const label = `사진 ${index + 1}`;
+        const image = el('img', { className: thumbnail ? '' : 'hidden', src: thumbnail || null, alt: '', dataset: { batchImageId: id } });
+        const expand = el('button', {
+          type: 'button', className: 'batch-thumbnail-open', 'aria-label': `${label} 확대 보기`,
+          onClick: () => openBatchImagePreview(id, label, expand),
+        }, [label, image]);
+        return el('div', { className: 'batch-thumbnail' }, [
+          expand,
+          el('button', {
+            type: 'button', className: 'batch-thumbnail-remove', 'aria-label': `${label} 삭제`, text: '×',
+            onClick: () => bridge.removeBatchImage(id),
+          }),
+        ]);
+      }));
+    }
+
     function refresh() {
       const image = tab === 'image';
       const busy = Boolean(batchRequest);
@@ -2210,17 +2236,18 @@
       imagePanel.classList.toggle('hidden', !image);
       textPanel.classList.toggle('hidden', image);
       pick.disabled = busy;
-      settings.disabled = busy;
+      thumbnails.querySelectorAll('.batch-thumbnail-remove').forEach((button) => { button.disabled = busy; });
       mode.disabled = busy && image;
       textTab.disabled = busy && image;
-      imageStatus.textContent = busy ? 'Gemini가 사진을 읽고 있어요…' : batchImages.count ? `사진 ${batchImages.count}장 선택됨` : '선택된 사진이 없어요.';
-      settings.textContent = hasKey ? 'API 키·모델 설정' : 'Gemini API 키 등록';
+      const count = batchImages.items.length;
+      imageStatus.textContent = busy ? 'Gemini가 사진을 읽고 있어요…' : count ? `사진 ${count}장 선택됨` : '선택된 사진이 없어요.';
+      keyHint.classList.toggle('hidden', hasKey);
       action.textContent = image ? '사진 인식' : '검수 목록 보기';
-      action.disabled = image && (busy || !batchImages.count || !hasKey);
+      action.disabled = image && (busy || !count || !hasKey);
     }
 
     const card = openModal({
-      title: '일괄 등록',
+      title: '사진 등록',
       bodyNodes: [
         batchField('등록할 유형', mode),
         supportsImageImport ? el('div', { className: 'batch-tabs' }, [imageTab, textTab]) : null,
@@ -2229,16 +2256,45 @@
       ],
       positive: '검수 목록 보기', negative: '닫기', keepOpenOnPositive: true,
       onPositive: () => tab === 'image' ? requestAnalysis() : preview(),
+      onClose: () => {
+        batchDialog = null;
+        clearBatchImages();
+      },
     });
     const action = card.querySelector('.modal-action-positive');
-    const dialog = { card, refresh, imageError, showImages() { tab = 'image'; imageError.textContent = ''; refresh(); } };
+    const dialog = { card, refresh, renderImages, imageError, showImages() { tab = 'image'; } };
     batchDialog = dialog;
+    renderImages();
     refresh();
+  }
+
+  function clearBatchImages() {
+    batchImages.items = [];
+    if (supportsImageImport) bridge.clearBatchImages(batchImages.revision);
+  }
+
+  function openBatchImagePreview(id, label, trigger) {
+    const image = el('img', { className: 'batch-lightbox-image hidden', alt: `${label} 확대 이미지` });
+    const status = el('p', { className: 'batch-lightbox-status', role: 'status', text: '사진을 불러오고 있어요…' });
+    const card = openModal({
+      title: `${label} 미리보기`,
+      bodyNodes: [status, image],
+      negative: null,
+      onClose: () => {
+        batchImagePreview = null;
+        trigger.focus();
+      },
+    });
+    card.classList.add('batch-lightbox');
+    card.querySelector('.modal-close-btn').focus();
+    batchImagePreview = { id, image, status };
+    bridge.getBatchImagePreview(id);
   }
 
   function openBatchReview(mode, rows) {
     const ruleMode = mode === B.RULES;
     const targetPeriod = ruleMode ? getSyncTargetPeriod() : null;
+    const syncPeriods = targetPeriod ? L.ruleSyncPeriods(state.ledger, targetPeriod.id) : [];
     const applyCurrent = el('input', { type: 'checkbox', checked: Boolean(targetPeriod) });
     let checks = B.review(rows, mode, state.ledger);
     const controls = rows.map((row, index) => {
@@ -2262,18 +2318,22 @@
       }
       const kind = batchSelect([['', '선택'], [L.Kind.EXPENSE, '지출'], [L.Kind.INCOME, '수입']], row.kind,
         (event) => edit('kind', event.target.value));
+      const amount = createAmountInput({ value: row.amount });
+      amount.input.addEventListener('input', () => edit('amount', amount.input.value));
+      const account = input('계좌·카드', 'account');
       const notify = ruleMode ? toggle('고정비 알림', 'notify') : null;
       const card = el('section', { className: 'batch-review-row' }, [
         el('label', { className: 'checkbox-row' }, [select, el('span', { text: `${index + 1}번 항목 등록` })]),
         badges,
         input(ruleMode ? '일정 이름' : '거래 이름', 'name'),
+        ruleMode ? null : input('날짜', 'date', { type: 'date', min: L.FIRST_DATE, max: L.LAST_DATE }),
         el('div', { className: 'batch-fields' }, [
-          ruleMode ? input('매월 예정일 (1~31)', 'day', { type: 'number', min: 1, max: 31, inputmode: 'numeric' })
-            : input('날짜', 'date', { type: 'date', min: L.FIRST_DATE, max: L.LAST_DATE }),
+          ruleMode ? input('매월 예정일 (1~31)', 'day', { type: 'number', min: 1, max: 31, inputmode: 'numeric' }) : null,
           batchField('거래 유형', kind),
-          input('금액 (원)', 'amount', { inputmode: 'numeric' }),
-          input('계좌·카드', 'account'),
+          ruleMode ? null : account,
         ]),
+        batchField('금액 (원)', amount.box),
+        ruleMode ? account : null,
         ruleMode ? batchField('주말·공휴일 처리', batchSelect(Object.values(L.HolidayShift)
           .filter((value) => typeof value === 'string').map((value) => [value, L.HolidayShift.label(value)]),
           row.holidayShift, (event) => edit('holidayShift', event.target.value))) : null,
@@ -2309,7 +2369,7 @@
         }
       });
       const count = checks.filter((check) => check.selected).length;
-      action.textContent = `선택한 ${count}건 일괄 등록`;
+      action.textContent = `선택한 ${count}건 등록`;
       action.disabled = count === 0;
     }
 
@@ -2317,11 +2377,11 @@
       title: ruleMode ? '고정비 일정 검수' : '거래 내역 검수',
       bodyNodes: [
         targetPeriod ? el('label', { className: 'checkbox-row' }, [applyCurrent,
-          el('span', { text: `현재 관리 월(${L.monthLabel(targetPeriod.month)})에도 바로 반영` }),
+          el('span', { text: `${ruleSyncPeriodLabel(syncPeriods)}의 예정 거래에도 바로 반영` }),
         ]) : null,
         ...controls.map((control) => control.card),
       ],
-      positive: '일괄 등록', negative: '돌아가기', keepOpenOnPositive: true,
+      positive: '등록', negative: '돌아가기', keepOpenOnPositive: true,
       onPositive: () => {
         const periodId = applyCurrent.checked ? targetPeriod?.id : null;
         if (periodId && !state.ledger.periods.some((period) => period.id === periodId)) throw new Error('반영할 관리 월을 다시 선택해 주세요.');
@@ -3311,12 +3371,39 @@
     showToast(msg || '가계부 JSON 백업을 읽지 못했어요.');
   };
 
-  global.jokjebiOnBatchImages = function (count, revision, shared, error) {
-    batchImages = { count, revision };
+  global.jokjebiOnBatchImages = function (items, revision, shared, error) {
+    batchImages = { items: shared || batchDialog ? items : [], revision };
     if (shared) openBatchImport(B.ENTRIES, true);
-    if (!batchDialog || !state.modalStack.includes(batchDialog.card)) return;
+    if (!batchDialog) {
+      if (shared) clearBatchImages();
+      return;
+    }
     batchDialog.imageError.textContent = error;
+    batchDialog.renderImages();
     batchDialog.refresh();
+  };
+
+  global.jokjebiOnBatchThumbnail = function (id, thumbnail) {
+    const item = batchImages.items.find((image) => image.id === id);
+    if (!item) return;
+    item.thumbnail = thumbnail;
+    const image = batchDialog?.card.querySelector(`[data-batch-image-id="${id}"]`);
+    if (image) {
+      image.src = thumbnail;
+      image.classList.remove('hidden');
+    }
+  };
+
+  global.jokjebiOnBatchImagePreview = function (id, preview) {
+    if (batchImagePreview?.id !== id) return;
+    const { image, status } = batchImagePreview;
+    if (!preview) {
+      status.textContent = '사진을 열지 못했어요. 사진을 다시 선택해 주세요.';
+      return;
+    }
+    image.src = preview;
+    image.classList.remove('hidden');
+    status.classList.add('hidden');
   };
 
   global.jokjebiOnBatchAnalysis = function (id, raw, error) {

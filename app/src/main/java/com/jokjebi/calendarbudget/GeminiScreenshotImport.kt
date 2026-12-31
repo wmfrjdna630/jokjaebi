@@ -81,14 +81,17 @@ internal class GeminiScreenshotImport(private val context: Context) {
         return request(model, key, payload)
     }
 
-    private fun jpegData(uri: Uri): String {
+    fun imagePreview(uri: Uri, maxEdge: Int, quality: Int): String =
+        "data:image/jpeg;base64,${jpegData(uri, maxEdge, quality)}"
+
+    private fun jpegData(uri: Uri, maxEdge: Int = MAX_IMAGE_EDGE, quality: Int = JPEG_QUALITY): String {
         val source = ImageDecoder.createSource(context.contentResolver, uri)
         val decoded = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
             decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
             val (width, height) = info.size.let { it.width to it.height }
             val longest = maxOf(width, height)
-            if (longest > MAX_IMAGE_EDGE) {
-                val scale = MAX_IMAGE_EDGE.toDouble() / longest
+            if (longest > maxEdge) {
+                val scale = maxEdge.toDouble() / longest
                 decoder.setTargetSize((width * scale).roundToInt().coerceAtLeast(1), (height * scale).roundToInt().coerceAtLeast(1))
             }
         }
@@ -102,7 +105,7 @@ internal class GeminiScreenshotImport(private val context: Context) {
             } else decoded
             try {
                 val output = ByteArrayOutputStream()
-                if (!image.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, output)) throw IOException()
+                if (!image.compress(Bitmap.CompressFormat.JPEG, quality, output)) throw IOException()
                 return Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP)
             } finally {
                 if (image !== decoded) image.recycle()
@@ -130,6 +133,7 @@ internal class GeminiScreenshotImport(private val context: Context) {
             if (status !in 200..299) fail(when (status) {
                 400 -> "Gemini가 요청을 처리하지 못했어요. API 키와 모델 설정을 확인해 주세요."
                 401, 403 -> "Gemini API 키 또는 프로젝트 권한을 확인해 주세요."
+                402 -> "Gemini 선불 크레딧이 부족해요. AI Studio 결제(Billing)에서 크레딧을 충전해 주세요."
                 404 -> "Gemini 모델을 찾을 수 없어요. 설정에서 모델명을 확인해 주세요."
                 413 -> "사진 용량이 너무 커요. 더 적은 장수로 나눠 인식해 주세요."
                 429 -> "Gemini 사용 한도에 도달했어요. AI Studio에서 요금제와 한도를 확인해 주세요."

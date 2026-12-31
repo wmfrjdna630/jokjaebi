@@ -1264,6 +1264,68 @@ body.is-test-build .app-header {
   margin: 0;
 }
 
+.batch-thumbnails {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.batch-thumbnails:empty {
+  display: none;
+}
+
+.batch-thumbnail {
+  position: relative;
+  width: 68px;
+  height: 68px;
+}
+
+.batch-thumbnail-open {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--paper);
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: zoom-in;
+}
+
+.batch-thumbnail-open img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.batch-thumbnail-remove {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(35, 22, 29, 0.78);
+  color: var(--white);
+  font-family: inherit;
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.batch-thumbnail-remove:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
 .batch-textarea {
   min-height: 105px;
   resize: vertical;
@@ -1290,6 +1352,12 @@ body.is-test-build .app-header {
   border: 1px solid var(--line);
   border-radius: 12px;
   padding: 10px;
+}
+
+.batch-review-row .batch-field > .field-input {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .batch-review-low {
@@ -1407,6 +1475,40 @@ body.is-test-build .app-header {
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+
+.modal-root:has(> .batch-lightbox) {
+  background: rgba(20, 14, 17, 0.88);
+}
+
+.batch-lightbox {
+  width: fit-content;
+  min-width: min(100%, 240px);
+  max-width: min(100%, 960px);
+  background: #241b20;
+  color: var(--white);
+}
+
+.batch-lightbox .modal-title,
+.batch-lightbox .modal-close-btn {
+  color: inherit;
+}
+
+.batch-lightbox .modal-body {
+  align-items: center;
+  padding: 0 12px 12px;
+}
+
+.batch-lightbox-image {
+  display: block;
+  max-width: 100%;
+  max-height: calc(100dvh - 100px);
+  object-fit: contain;
+}
+
+.batch-lightbox-status {
+  margin: 12px 0;
+  font-size: 14px;
 }
 
 .modal-message {
