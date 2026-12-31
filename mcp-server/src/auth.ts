@@ -282,6 +282,8 @@ export async function pairDevice(request: Request, db: D1Database) {
       AND expires_at > ? AND consumed_by IS NULL`).bind(hash, pairingHash, now),
     db.prepare(`INSERT INTO device_tokens (hash, user_id, created_at)
       SELECT ?, user_id, ? FROM pairing_codes WHERE hash = ? AND consumed_by = ?`).bind(hash, now, pairingHash, hash),
+    db.prepare(`INSERT OR IGNORE INTO access_policy(user_id, cloud, dots)
+      SELECT user_id, 'approved', 'approved' FROM device_tokens WHERE hash=?`).bind(hash),
   ]);
   if (claimed.meta.changes !== 1) throw new Problem(400, "invalid_pairing", "코드가 만료되었거나 이미 사용됐어요.");
   return json({ token });

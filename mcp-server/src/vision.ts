@@ -1,0 +1,83 @@
+import { z } from "zod";
+import { requireAccess, type Config, type Policy } from "./access.ts";
+import { unseal, windows } from "./admin.ts";
+import { bodyText, json, Problem, readJson, type Env } from "./http.ts";
+import { L } from "./model.ts";
+import "../../web/batch-import.js";
+
+type Mode = "ENTRIES" | "RULES";
+const batch = (globalThis as unknown as { JokjebiBatchImport: {
+  prompt(mode: Mode, today: string): string;
+  schema(mode: Mode): object;
+} }).JokjebiBatchImport;
+const input = z.strictObject({
+  mode: z.enum(["ENTRIES", "RULES"]),
+  images: z.array(z.string().max(5_000_000).startsWith("/9j/").base64()).min(1).max(5),
+});
+const field = z.string().max(500);
+const common = z.object({
+  name: field, account: field, amount: z.int().nullable(),
+  confidence: z.enum(["HIGH", "LOW"]), kind: z.enum(["", "EXPENSE", "INCOME"]),
+});
+const entries = common.extend({ date: field, note: field });
+const rules = common.extend({ day: z.int().nullable(), variable: z.boolean() });
+
+async function reserve(db: D1Database, p: Policy, c: Config) {
+  const now = Date.now();
+  const { day, month } = windows(now);
+  const id = crypto.randomUUID();
+  // The version checks and all four limits must hold in the same write.
+  const receipt = await db.prepare(`INSERT INTO operations
+    SELECT ?,?,?,'vision','pending'
+    WHERE EXISTS(SELECT 1 FROM access_policy WHERE user_id=? AND version=?)
+    AND EXISTS(SELECT 1 FROM service_config WHERE version=?)
+    AND (SELECT count(*) FROM operations WHERE kind='vision' AND created_at>=?) < ?
+    AND (SELECT count(*) FROM operations WHERE kind='vision' AND created_at>=?) < ?
+    AND (SELECT count(*) FROM operations WHERE kind='vision' AND user_id=? AND created_at>=?) < ?
+    AND (SELECT count(*) FROM operations WHERE kind='vision' AND user_id=? AND created_at>=?) < ?`)
+    .bind(id, p.user_id, now, p.user_id, p.version, c.version, day, c.total_daily, month, c.total_monthly,
+      p.user_id, day, p.daily ?? c.daily, p.user_id, month, p.monthly ?? c.monthly).run();
+  if (!receipt.meta.changes) throw new Problem(429, "quota", "사진 인식 한도에 도달했거나 설정이 변경됐어요.");
+  return id;
+}
+
+export async function analyze(request: Request, env: Env, p: Policy, c: Config) {
+  requireAccess(p, c, "vision");
+  const parsed = input.safeParse(await readJson(request, 12_000_000));
+  if (!parsed.success) throw new Problem(400, "invalid_images", "사진을 다시 선택해 주세요.");
+  const { mode, images } = parsed.data;
+  const key = await unseal(env, c.encrypted_key!);
+  const id = await reserve(env.DB, p, c);
+  let result = "network";
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 80000);
+  try {
+    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${c.model}:generateContent`, {
+      method: "POST", signal: controller.signal, redirect: "manual",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+      body: JSON.stringify({
+        contents: [{ role: "user", parts: [{ text: batch.prompt(mode, L.seoulToday()) },
+          ...images.map(data => ({ inlineData: { mimeType: "image/jpeg", data } }))] }],
+        generationConfig: { responseMimeType: "application/json", responseJsonSchema: batch.schema(mode), maxOutputTokens: 16384 },
+      }),
+    });
+    if (!response.ok) {
+      result = String(response.status);
+      throw new Error();
+    }
+    result = "parse";
+    const candidate = JSON.parse(await bodyText(response, 2_000_000)).candidates[0];
+    if (candidate.finishReason === "MAX_TOKENS") throw new Error();
+    const text = candidate.content.parts.map((part: { thought?: boolean; text?: string }) => part.thought ? "" : part.text).join("");
+    const payload = z.object({ mode: z.literal(mode), items: z.array(mode === "RULES" ? rules : entries).max(300) })
+      .parse(JSON.parse(text));
+    result = "ok";
+    return json(payload);
+  } catch {
+    if (controller.signal.aborted) result = "timeout";
+    throw new Problem(502, "vision_failed", "사진 인식이 원활하지 않아요. 잠시 후 다시 시도하거나 직접 입력해 주세요.");
+  } finally {
+    clearTimeout(timer);
+    await env.DB.prepare("UPDATE operations SET result=? WHERE id=?").bind(result, id).run();
+  }
+}

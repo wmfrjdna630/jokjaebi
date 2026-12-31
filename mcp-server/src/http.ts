@@ -1,5 +1,7 @@
 export interface Env {
   DB: D1Database;
+  ADMIN_TOKEN?: string;
+  VISION_MASTER_KEY?: string;
   PUBLIC_ORIGIN: string;
   AUTH_LIMIT: { limit(options: { key: string }): Promise<{ success: boolean }> };
 }
@@ -17,7 +19,7 @@ export function json(body: unknown, status = 200, headers?: HeadersInit) {
   return Response.json(body, { status, headers: result });
 }
 
-export async function bodyText(request: Request, limit: number) {
+export async function bodyText(request: Request | Response, limit: number) {
   const reader = request.body?.getReader();
   if (!reader) throw new Problem(400, "invalid_request", "요청 본문이 필요해요.");
   const decoder = new TextDecoder();
@@ -29,7 +31,7 @@ export async function bodyText(request: Request, limit: number) {
     size += value.byteLength;
     if (size > limit) {
       await reader.cancel();
-      throw new Problem(413, "body_too_large", "한 번에 동기화할 수 있는 데이터 크기를 초과했어요.");
+      throw new Problem(413, "body_too_large", "요청 용량이 너무 커요. 나눠서 시도해 주세요.");
     }
     result += decoder.decode(value, { stream: true });
   }

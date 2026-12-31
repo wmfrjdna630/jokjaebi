@@ -10,11 +10,41 @@
     const requests = new Map();
     let nextId = 0;
     let config = JSON.parse(bridge.cloudSettings());
+    let remote = {};
+    let refreshing = false;
     let meta = freshState();
     let status = config.error || '';
+    let remoteError = '';
     let timer = null;
     let busy = false;
     let paused = false;
+
+    function syncEnabled() {
+      return config.connected && (!config.managed ||
+        (remote.cloud === 'approved' && !remote.blocked && !remote.maintenance));
+    }
+
+    async function refresh() {
+      if (!config.managed || refreshing || busy) return;
+      refreshing = true;
+      const before = config;
+      try {
+        const next = await request(config.connected ? 'status' : 'public');
+        if (config !== before) return;
+        const changed = JSON.stringify(remote) !== JSON.stringify(next) || remoteError;
+        remote = next;
+        remoteError = '';
+        if (changed) app.changed();
+        schedule(0);
+      } catch (error) {
+        if (config !== before) return;
+        remoteError = error.message;
+        if (error.code === 'invalid_device') remote = {};
+        app.changed();
+      } finally {
+        refreshing = false;
+      }
+    }
 
     global.jokjebiCloudResponse = (id, raw) => {
       const handler = requests.get(id);
@@ -62,6 +92,7 @@
     }
 
     function init() {
+      if (config.managed) refresh();
       if (!config.connected) return;
       try {
         const raw = bridge.cloudLoadState();
@@ -88,7 +119,7 @@
 
     function schedule(delay = 750) {
       clearTimeout(timer);
-      if (!config.connected || paused) return;
+      if (!syncEnabled() || paused) return;
       timer = setTimeout(sync, delay);
     }
 
@@ -159,7 +190,7 @@
     }
 
     async function sync() {
-      if (busy || paused || !config.connected || !app.canSync() || document.hidden) return;
+      if (busy || paused || !syncEnabled() || !app.canSync() || document.hidden) return;
       const previousRevision = meta.revision;
       const previousSync = meta.lastSync;
       const previousStatus = status;
@@ -197,7 +228,24 @@
       init,
       record,
       schedule,
-      snapshot: () => ({ ...config, status, busy, lastSync: meta.lastSync, history: meta.history, seen: meta.seen }),
+      refresh,
+      admin: (name, body) => {
+        if (!bridge.isAdminBuild?.() || !['dashboard', 'users', 'ai-config'].includes(name)) throw new Error('관리자 인증이 필요해요.');
+        return request(name, body);
+      },
+      apply: (nickname, memo, service) => action(async () => {
+        remote = await request('apply', { nickname, memo, service });
+        remoteError = '';
+        if (!config.connected) {
+          paused = false;
+          meta = freshState();
+        }
+        config = { ...config, connected: true };
+        app.notice('신청을 보냈어요. 승인되면 자동으로 반영돼요.');
+        schedule();
+      }),
+      snapshot: () => ({ ...config, remote, syncEnabled: syncEnabled(), status: remoteError || status,
+        busy, lastSync: meta.lastSync, history: meta.history, seen: meta.seen }),
       pair: (url, code) => action(async () => {
         const result = await request('pair', { url, code });
         config = { connected: true, url: result.url };
@@ -213,11 +261,13 @@
       disconnect: () => action(async () => {
         await request('disconnect');
         config = { ...config, connected: false };
+        remote = {};
+        remoteError = '';
         meta = freshState();
         app.notice('이 기기의 클라우드 동기화를 해제했어요.');
       }),
       rollback: (revision) => action(async () => {
-        if (paused || !app.canSync()) return;
+        if (paused || !syncEnabled() || !app.canSync()) return;
         await syncOnce();
         await request('rollback', { revision, id: L.newId() });
         await syncOnce();

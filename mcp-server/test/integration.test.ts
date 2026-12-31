@@ -6,9 +6,14 @@ import { createContext, runInContext } from "node:vm";
 import { setTimeout as delay } from "node:timers/promises";
 import { build } from "esbuild";
 import { convertV4MiniflareOptions, Miniflare } from "miniflare";
+import { windows } from "../src/admin.ts";
 import { digest, randomToken } from "../src/auth.ts";
 import { L, model, type Entry } from "../src/model.ts";
 
+let upstreamStatus = 200;
+let calls = 0;
+const owner = randomToken();
+const master = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64");
 const origin = "http://localhost";
 const resource = `${origin}/mcp`;
 const redirect = "http://localhost:43210/callback";
@@ -23,10 +28,23 @@ before(async () => {
   worker = new Miniflare(convertV4MiniflareOptions({
     modules: [{ type: "ESModule", path: "worker.mjs", contents: outputFiles[0].text }],
     compatibilityDate: "2026-07-01", compatibilityFlags: ["nodejs_compat"],
+    outboundService: async request => {
+      assert.equal(new URL(request.url).hostname, "generativelanguage.googleapis.com");
+      assert.equal(request.headers.get("x-goog-api-key"), "AQ.secret-example");
+      const body = JSON.parse(await request.text());
+      const mode = body.generationConfig.responseJsonSchema.properties.mode.enum[0];
+      assert.match(body.contents[0].parts[0].text, /이미지/);
+      calls++;
+      if (upstreamStatus === 204) return new Response("{}", { status: 200 });
+      if (upstreamStatus !== 200) return new Response("AQ.secret-example", { status: upstreamStatus });
+      const text = JSON.stringify({ mode, items: [], ignored: "private" });
+      return Response.json({ candidates: [{ content: { parts: [{ text }] } }] });
+    },
+    bindings: { ADMIN_TOKEN: owner, VISION_MASTER_KEY: master },
     d1Databases: ["DB"], ratelimits: { AUTH_LIMIT: { namespace_id: "1001", simple: { limit: 100, period: 60 } } },
   }));
   db = await worker.getD1Database("DB");
-  for (const file of ["0001_ledger.sql", "0002_oauth.sql"]) {
+  for (const file of ["0001_ledger.sql", "0002_oauth.sql", "0003_operations.sql"]) {
     const sql = await readFile(new URL(`../migrations/${file}`, import.meta.url), "utf8");
     await db.batch(sql.split(";").map((value) => value.trim()).filter(Boolean).map((value) => db.prepare(value)));
   }
@@ -304,3 +322,142 @@ async function until(check: () => boolean) {
   assert.fail("The Android web sync state did not reach the expected result.");
 }
 
+
+test("managed accounts require consent, revoke OAuth, and enforce admin and vision limits", async () => {
+  const apply = { service: "vision", nickname: "신청자", memo: "테스트" };
+  const registered = await post("/api/register", apply);
+  const { token, id } = await registered.json() as { token: string; id: string };
+  assert.ok(token && id);
+  const dashboard = "/api/admin/dashboard";
+  const users = "/api/admin/users";
+  const config = "/api/admin/ai-config";
+  const vision = "/api/vision/analyze";
+  const image = { mode: "RULES", images: ["/9j/2Q=="] };
+  const sync = () => post("/api/sync/pull", { since: 0 }, token);
+  const current = async () => {
+    const response = await post(dashboard, {}, owner);
+    assert.equal(response.status, 200);
+    const data = await response.json() as { users: {user_id: string; version: string}[] };
+    const user = data.users.find(u => u.user_id.startsWith(id))!;
+    return { user: user.user_id, version: user.version };
+  };
+  const change = async (action: string, service?: string) => post(users, { ...await current(), action, service }, owner);
+  assert.equal((await post(dashboard, {}, token)).status, 401);
+  assert.equal((await post(config, {}, randomToken())).status, 401);
+  assert.equal((await sync()).status, 403);
+  assert.equal((await post(vision, image, token)).status, 403);
+  const before = await current();
+  assert.equal((await change("approve", "vision")).status, 200);
+  assert.equal((await post(users, { ...before, action: "block" }, owner)).status, 409);
+  assert.equal((await change("approve", "cloud")).status, 400);
+  assert.equal((await post(vision, image, token)).status, 503);
+  const settings = { model: "gemini-test", daily: 1, monthly: 3, total_daily: 2, total_monthly: 10,
+    enabled: 1, pilot: 0, notice: "공지", min_version: 8, maintenance: 0 };
+  const saved = await post(config, { ...settings, version: "initial", key: "AQ.secret-example" }, owner);
+  assert.equal(saved.status, 200);
+  const raw = await saved.text();
+  assert.doesNotMatch(raw, /secret-example|encrypted_key|라면/);
+  const { version, hasKey } = JSON.parse(raw).config;
+  assert.equal(hasKey, true);
+  assert.equal((await post(config, { ...settings, version: "initial" }, owner)).status, 409);
+  const stored = await db.prepare("SELECT encrypted_key FROM service_config").first<string>("encrypted_key");
+  assert.ok(stored && !stored.includes("secret-example"));
+  assert.equal((await post(vision, { ...image, prompt: "ignored" }, token)).status, 400);
+  const both = await Promise.all([post(vision, image, token), post(vision, image, token)]);
+  assert.deepEqual(both.map(r => r.status).sort(), [200, 429]);
+  assert.deepEqual(await both.find(r => r.ok)!.json(), { mode: "RULES", items: [] });
+  assert.equal(calls, 1);
+  assert.equal((await sync()).status, 403);
+  assert.equal((await post(users, { ...await current(), action: "limits", tier: "OWNER", daily: 5, monthly: null }, owner)).status, 200);
+  assert.equal((await post(dashboard, {}, token)).status, 401);
+  upstreamStatus = 402;
+  const failed = await post(vision, image, token);
+  assert.equal(failed.status, 502);
+  assert.doesNotMatch(await failed.text(), /secret-example|402/);
+  assert.equal((await post(vision, image, token)).status, 429);
+  assert.match(await (await post(dashboard, {}, owner)).text(), /"result":"402"/);
+  const details = await post(config, { ...settings, version, total_daily: 10, total_monthly: 4 }, owner);
+  const revised = (await details.json() as { config: { version: string } }).config.version;
+  upstreamStatus = 204;
+  assert.equal((await post(vision, image, token)).status, 502);
+  assert.match(await (await post(dashboard, {}, owner)).text(), /"result":"parse"/);
+  assert.equal((await post(vision, image, token)).status, 429); // user monthly
+  await post(users, { ...await current(), action: "limits", tier: "FREE", daily: 5, monthly: 5 }, owner);
+  upstreamStatus = 429;
+  assert.equal((await post(vision, image, token)).status, 502);
+  assert.equal((await post(vision, image, token)).status, 429); // global monthly
+  assert.equal(calls, 4);
+  const pilot = await post(config, { ...settings, version: revised, pilot: 1 }, owner);
+  const pilotVersion = (await pilot.json() as { config: { version: string } }).config.version;
+  assert.equal((await post(vision, image, token)).status, 503);
+  assert.equal((await post("/api/apply", { ...apply, service: "dots" }, token)).status, 200);
+  assert.equal((await change("approve", "dots")).status, 400);
+  assert.equal((await change("approve", "cloud")).status, 200);
+  assert.equal((await sync()).status, 200);
+  assert.equal((await post("/api/device/dots-code", {}, token)).status, 403);
+  assert.equal((await change("approve", "dots")).status, 200);
+  const tokens = await authorize(token);
+  assert.equal((await change("revoke", "cloud")).status, 200);
+  assert.equal((await post("/mcp", {}, tokens.access_token)).status, 401);
+  assert.equal((await sync()).status, 403);
+  assert.equal((await change("block")).status, 200);
+  assert.equal((await post("/api/apply", apply, token)).status, 403);
+  assert.equal((await change("unblock")).status, 200);
+  assert.equal((await post("/api/apply", apply, token)).status, 200);
+  assert.equal((await change("deny", "vision")).status, 200);
+  assert.equal((await post(vision, image, token)).status, 403);
+  const legacy = await device();
+  assert.equal((await post(config, { ...settings, version: pilotVersion, maintenance: 1, clearKey: true, enabled: 0 }, owner)).status, 200);
+  assert.equal((await post("/api/sync/pull", { since: 0 }, legacy)).status, 503);
+  assert.deepEqual(await (await post("/api/public", {})).json(), { notice: "공지", maintenance: true, minVersion: 8 });
+});
+
+test("managed sync starts on approval and stops during maintenance or after revocation", async () => {
+  const context = createContext({ crypto, setTimeout, clearTimeout, document: { hidden: false } });
+  for (const file of ["ledger.js", "files.js", "sync-model.js", "cloud-sync.js"]) {
+    runInContext(await readFile(new URL(`../../web/${file}`, import.meta.url), "utf8"), context);
+  }
+  const events: string[] = [];
+  const access = { vision: "approved", cloud: "none", maintenance: false };
+  const bridge = {
+    cloudSettings: () => JSON.stringify({ connected: true, managed: true }),
+    cloudLoadState: () => "",
+    cloudSaveState: () => true,
+    cloudRequest: (id: number, action: string) => {
+      events.push(action);
+      context.jokjebiCloudResponse(id, JSON.stringify(action === "status" ? access : { revision: 0, changes: [], history: [] }));
+    },
+  };
+  const ledger = L.createEmptyLedger();
+  const sync = context.JokjebiCloudSync.create(bridge, {
+    canSync: () => true, ledger: () => ledger, changed() {}, notice() {},
+  });
+  sync.init();
+  await until(() => sync.snapshot().remote.vision === "approved");
+  sync.schedule(0);
+  await delay(30);
+  assert.deepEqual(events, ["status"]);
+  access.cloud = "approved";
+  await sync.refresh();
+  await until(() => !!sync.snapshot().lastSync);
+  assert.deepEqual(events, ["status", "status", "pull"]);
+  access.maintenance = true;
+  await sync.refresh();
+  sync.schedule(0);
+  await delay(30);
+  assert.equal(sync.snapshot().syncEnabled, false);
+  access.cloud = "none";
+  access.maintenance = false;
+  await sync.refresh();
+  sync.schedule(0);
+  await delay(30);
+  assert.deepEqual(events.slice(3), ["status", "status"]);
+});
+
+test("Korean day and month roll over at Seoul midnight", () => {
+  const midnight = Date.parse("2027-02-01T00:00:00+09:00");
+  assert.deepEqual(windows(midnight), { month: midnight, day: midnight });
+  assert.deepEqual(windows(midnight - 1), {
+    month: Date.parse("2027-01-01T00:00:00+09:00"), day: midnight - 86400_000,
+  });
+});

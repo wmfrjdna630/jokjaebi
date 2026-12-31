@@ -229,4 +229,4 @@
   }
 
   global.JokjebiBatchImport = { ENTRIES, RULES, schema, prompt, parse, review, save };
-})(window);
+})(globalThis);
