@@ -109,6 +109,10 @@ jobs:
         if: steps.targets.outputs.dev == 'true'
         run: ./gradlew :app:testDevDebugUnitTest :app:assembleDevDebug
 
+      - name: Verify private admin build without uploading the APK
+        if: steps.targets.outputs.dev == 'true'
+        run: ./gradlew :app:testAdminDebugUnitTest :app:lintAdminDebug :app:assembleAdminDebug
+
       - name: Test, lint and build PROD (실사용) APK
         if: steps.targets.outputs.prod == 'true'
         run: ./gradlew :app:testProdDebugUnitTest :app:lintProdDebug :app:assembleProdDebug
