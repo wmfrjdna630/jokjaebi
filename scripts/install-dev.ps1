@@ -44,7 +44,7 @@ if (-not [string]::IsNullOrWhiteSpace($Connect)) {
 function Get-ConnectedSerials {
     $lines = & $adb devices
     $list = @($lines | Select-String -Pattern "`tdevice$" | ForEach-Object { ($_ -split "`t")[0].Trim() })
-    return ,$list
+    return $list
 }
 
 $connectedDevices = @(Get-ConnectedSerials)
