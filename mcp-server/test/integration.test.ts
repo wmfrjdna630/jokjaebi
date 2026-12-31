@@ -1,0 +1,297 @@
+import assert from "node:assert/strict";
+import { after, before, test } from "node:test";
+import { readFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+import { createContext, runInContext } from "node:vm";
+import { setTimeout as delay } from "node:timers/promises";
+import { build } from "esbuild";
+import { convertV4MiniflareOptions, Miniflare } from "miniflare";
+import { digest, randomToken } from "../src/auth.ts";
+import { L, model, type Entry } from "../src/model.ts";
+
+const origin = "http://localhost";
+const resource = `${origin}/mcp`;
+const redirect = "http://localhost:43210/callback";
+let worker: Miniflare;
+let db: Awaited<ReturnType<Miniflare["getD1Database"]>>;
+
+before(async () => {
+  const { outputFiles } = await build({
+    entryPoints: [fileURLToPath(new URL("../src/index.ts", import.meta.url))],
+    bundle: true, write: false, platform: "node", format: "esm", target: "es2022",
+  });
+  worker = new Miniflare(convertV4MiniflareOptions({
+    modules: [{ type: "ESModule", path: "worker.mjs", contents: outputFiles[0].text }],
+    compatibilityDate: "2026-07-01", compatibilityFlags: ["nodejs_compat"],
+    d1Databases: ["DB"], ratelimits: { AUTH_LIMIT: { namespace_id: "1001", simple: { limit: 100, period: 60 } } },
+  }));
+  db = await worker.getD1Database("DB");
+  for (const file of ["0001_ledger.sql", "0002_oauth.sql"]) {
+    const sql = await readFile(new URL(`../migrations/${file}`, import.meta.url), "utf8");
+    await db.batch(sql.split(";").map((value) => value.trim()).filter(Boolean).map((value) => db.prepare(value)));
+  }
+});
+
+after(async () => worker?.dispose());
+
+function send(path: string, options?: Parameters<Miniflare["dispatchFetch"]>[1]) {
+  return worker.dispatchFetch(origin + path, options);
+}
+
+function post(path: string, body: unknown, token?: string) {
+  return send(path, {
+    method: "POST", body: JSON.stringify(body),
+    headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+  });
+}
+
+async function device() {
+  const id = crypto.randomUUID();
+  const code = randomToken();
+  await db.batch([
+    db.prepare("INSERT INTO users VALUES (?, ?)").bind(id, Date.now()),
+    db.prepare("INSERT INTO ledgers(user_id) VALUES (?)").bind(id),
+    db.prepare("INSERT INTO pairing_codes(hash, user_id, purpose, expires_at) VALUES (?, ?, 'device', ?)")
+      .bind(await digest(code), id, Date.now() + 60_000),
+  ]);
+  const response = await post("/api/device/pair", { code });
+  assert.equal(response.status, 200);
+  const { token } = await response.json() as { token: string };
+  assert.equal((await post("/api/device/pair", { code })).status, 400);
+  return token;
+}
+
+function redeem(params: Record<string, string>) {
+  return send("/oauth/token", { method: "POST", body: new URLSearchParams(params).toString(),
+    headers: { "Content-Type": "application/x-www-form-urlencoded" } });
+}
+
+async function authorize(deviceToken: string) {
+  const register = await post("/oauth/register", { redirect_uris: [redirect], token_endpoint_auth_method: "none" });
+  assert.equal(register.status, 201);
+  const { client_id } = await register.json() as { client_id: string };
+  const response = await post("/api/device/dots-code", {}, deviceToken);
+  assert.equal(response.status, 200);
+  const { code: pairing } = await response.json() as { code: string };
+  const verifier = randomToken();
+  const params = new URLSearchParams({
+    client_id, redirect_uri: redirect, state: "test-state", code_challenge: await digest(verifier),
+    code_challenge_method: "S256", response_type: "code", scope: "ledger", resource,
+  });
+  const path = `/oauth/authorize?${params}`;
+  const consent = await send(path);
+  assert.equal(consent.status, 200);
+  assert.match(await consent.text(), /ChatGPT/);
+  const approval = () => send(path, { method: "POST", redirect: "manual",
+    headers: { Origin: origin, "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ pairing, decision: "approve" }).toString() });
+  const approvalResponse = await approval();
+  assert.equal(approvalResponse.status, 303);
+  const callback = new URL(approvalResponse.headers.get("Location")!);
+  assert.equal(callback.searchParams.get("state"), "test-state");
+  assert.equal(callback.searchParams.get("iss"), origin);
+  assert.equal((await approval()).status, 400);
+  const exchange = { grant_type: "authorization_code", client_id, resource, redirect_uri: redirect,
+    code: callback.searchParams.get("code")!, code_verifier: verifier };
+  assert.equal((await redeem({ ...exchange, code_verifier: randomToken() })).status, 400);
+  assert.equal((await redeem({ ...exchange, resource: "https://other.example/mcp" })).status, 400);
+  const granted = await redeem(exchange);
+  assert.equal(granted.status, 200);
+  assert.equal((await redeem(exchange)).status, 400);
+  return { client_id, ...await granted.json() as { access_token: string; refresh_token: string } };
+}
+
+async function rpc<T>(token: string, method: string, params: unknown): Promise<T> {
+  const response = await post("/mcp", { jsonrpc: "2.0", id: 1, method, params }, token);
+  assert.equal(response.status, 200);
+  const payload = await response.json() as { result: T; error?: unknown };
+  assert.equal(payload.error, undefined, JSON.stringify(payload.error));
+  return payload.result;
+}
+
+interface ToolValue {
+  error?: string;
+  result?: Entry & { id: string };
+  balance?: number;
+  available?: number;
+  fixedExpense?: number;
+  items?: Entry[];
+  fixed?: Entry[];
+}
+async function tool(token: string, name: string, args: unknown) {
+  const result = await rpc<{ content: { text: string }[]; isError: boolean }>(token, "tools/call", { name, arguments: args });
+  return JSON.parse(result.content[0].text) as ToolValue;
+}
+
+async function pull(token: string, since: number) {
+  const response = await post("/api/sync/pull", { since }, token);
+  assert.equal(response.status, 200);
+  return await response.json() as { revision: number; changes: Parameters<typeof model.apply>[1]; history: { revision: number; revertedAt: number | null }[] };
+}
+
+test("OAuth discovery, rotation, device/MCP boundaries, separate accounts", async () => {
+  const denied = await post("/mcp", {});
+  assert.equal(denied.status, 401);
+  assert.match(denied.headers.get("WWW-Authenticate")!, /oauth-protected-resource\/mcp/);
+  const metadata = await send("/.well-known/oauth-protected-resource/mcp");
+  assert.deepEqual((await metadata.json() as { authorization_servers: string[] }).authorization_servers, [origin]);
+  assert.equal((await post("/oauth/register", { redirect_uris: ["https://other.example/callback"] })).status, 400);
+
+  const owner = await device();
+  const other = await device();
+  const tokens = await authorize(owner);
+  const token = tokens.access_token;
+  assert.equal((await post("/mcp", {}, owner)).status, 401);
+  assert.equal((await post("/api/sync/pull", { since: 0 }, token)).status, 401);
+  const tools = await rpc<{ tools: { name: string }[] }>(token, "tools/list", {});
+  assert.equal(tools.tools.length, 19);
+  const init = await rpc<{ protocolVersion: string }>(token, "initialize", {
+    protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "integration", version: "1" },
+  });
+  assert.equal(init.protocolVersion, "2025-11-25");
+  const period = await tool(token, "create_period", { start: "2027-01-01", end: "2027-01-31" });
+  assert.ok(period.result?.id);
+  assert.equal((await pull(other, 0)).revision, 0);
+
+  const refresh = { grant_type: "refresh_token", client_id: tokens.client_id, refresh_token: tokens.refresh_token, resource };
+  const renewed = await redeem(refresh);
+  assert.equal(renewed.status, 200);
+  const { access_token } = await renewed.json() as { access_token: string };
+  assert.ok((await tool(access_token, "list_periods", {})).items?.length);
+  assert.equal((await redeem(refresh)).status, 400);
+  assert.equal((await post("/mcp", {}, access_token)).status, 401);
+  assert.equal((await post("/api/device/revoke-dots", {}, owner)).status, 200);
+});
+
+test("app and Dots merge distinct entries, keep newest edits and tombstones, and undo without losing unrelated work", async () => {
+  const appToken = await device();
+  const { access_token } = await authorize(appToken);
+  const missing = await tool(access_token, "add_entry", { date: "2027-01-12", name: "라면", kind: "EXPENSE", amount: 2000 });
+  assert.equal(missing.error, "period_not_found");
+  const rule = await tool(access_token, "add_rule", { day: 9, name: "통신비", kind: "EXPENSE", amount: 3000, holidayShift: "NEXT" });
+  assert.ok(rule.result?.id);
+  const period = await tool(access_token, "create_period", { start: "2027-02-01", end: "2027-02-28", carry: 10000 });
+  const periodId = period.result!.id;
+  const first = await pull(appToken, 0);
+  const cached = model.inflate(model.apply(model.flatten(L.createEmptyLedger()), first.changes));
+  const offline = L.saveEntry(cached, cached.periods[0], {
+    id: "offline-entry", date: "2027-02-05", kind: "EXPENSE", name: "커피", amount: 1500,
+    account: "", memo: "", ruleId: null, due: null, unconfirmed: false,
+  }, "2027-02-05");
+  const earlier = Date.now() - 1000;
+  const args = { date: "2027-02-05", name: "라면", kind: "EXPENSE", amount: 2000, requestId: "ramen-integration" };
+  const ramen = await tool(access_token, "add_entry", args);
+  assert.deepEqual(await tool(access_token, "add_entry", args), ramen);
+  assert.equal(ramen.result?.memo, "라면");
+  const push = { id: "offline-sync-001", baseRevision: first.revision,
+    changes: model.diff(model.flatten(cached), model.flatten(offline)).map((change) => ({ ...change, updatedAt: earlier })) };
+  const sent = await post("/api/sync/push", push, appToken);
+  assert.equal(sent.status, 200, await sent.clone().text());
+  assert.deepEqual(await (await post("/api/sync/push", push, appToken)).json(), await sent.json());
+  const summary = await tool(access_token, "get_ledger_overview", { asOf: "2027-02-05" });
+  assert.equal(summary.balance, 6500);
+  assert.equal(summary.fixedExpense, 3000);
+  assert.equal(summary.available, 3500);
+  const upcoming = await tool(access_token, "get_upcoming_obligations", { asOf: "2027-02-05" });
+  assert.equal(upcoming.fixed?.[0].date, "2027-02-10");
+  const merged = await pull(appToken, first.revision);
+  assert.equal(merged.changes.length, 2);
+
+  const deleted = await tool(access_token, "delete_entry", { id: ramen.result!.id });
+  assert.ok(deleted.result);
+  const change = { key: JSON.stringify(["entry", ramen.result!.id]), deleted: false,
+    value: { ...ramen.result, periodId, amount: 2200 }, updatedAt: earlier };
+  const stale = await post("/api/sync/push", { id: "stale-resurrection", baseRevision: merged.revision, changes: [change] }, appToken);
+  assert.equal(stale.status, 200);
+  assert.equal((await stale.json() as { conflicts: number }).conflicts, 1);
+  assert.equal((await tool(access_token, "get_ledger_overview", { asOf: "2027-02-05" })).balance, 8500);
+  const rollback = await post("/api/sync/rollback", { id: "rollback-delete-1" }, appToken);
+  assert.equal(rollback.status, 200, await rollback.clone().text());
+  assert.equal((await tool(access_token, "get_ledger_overview", { asOf: "2027-02-05" })).balance, 6500);
+  assert.equal((await tool(access_token, "delete_period", { id: periodId })).error, "confirmation_required");
+  assert.equal((await tool(access_token, "add_entries_batch", { entries: [
+    { ...args, name: "한 건", date: "2027-02-06" }, { ...args, date: "2027-03-06" },
+  ] })).error, "period_not_found");
+  assert.equal((await tool(access_token, "list_entries", { keyword: "한 건" })).items?.length, 0);
+  const history = (await pull(appToken, merged.revision)).history;
+  assert.ok(history.some((item) => item.revertedAt !== null));
+});
+
+test("the Android web sync queue retries a lost push receipt and imports newer server data", async () => {
+  const token = await device();
+  const { access_token } = await authorize(token);
+  const today = "2027-02-10";
+  let ledger = L.startPeriod(L.createEmptyLedger(), "2027-02", "테스트", "2027-02-01", 10000, today, "2027-02-28");
+  let stored = "";
+  let loseReceipt = true;
+  const context = createContext({
+    crypto, setTimeout, clearTimeout, document: { hidden: false },
+  });
+  for (const file of ["ledger.js", "files.js", "sync-model.js", "cloud-sync.js"]) {
+    runInContext(await readFile(new URL(`../../web/${file}`, import.meta.url), "utf8"), context);
+  }
+  const bridge = {
+    cloudSettings: () => JSON.stringify({ connected: true, url: origin }),
+    cloudLoadState: () => stored,
+    cloudSaveState: (value: string) => { stored = value; return true; },
+    cloudRequest: (id: number, action: string, body: string) => {
+      void (async () => {
+        const response = await post(`/api/sync/${action}`, JSON.parse(body), token);
+        let raw = await response.text();
+        if (action === "push" && loseReceipt) {
+          assert.equal(response.status, 200, raw);
+          loseReceipt = false;
+          raw = JSON.stringify({ error: "network", message: "오프라인" });
+        }
+        context.jokjebiCloudResponse(id, raw);
+      })();
+    },
+  };
+  const callbacks = {
+    ledger: () => ledger,
+    applyLedger: (next: typeof ledger) => { ledger = next; },
+    canSync: () => true,
+    changed: () => {},
+    notice: () => {},
+  };
+  const create = () => context.JokjebiCloudSync.create(bridge, callbacks);
+  let cloud = create();
+  cloud.init();
+  cloud.schedule(0);
+  await until(() => cloud.snapshot().status === "오프라인");
+  assert.ok(JSON.parse(stored).pending);
+
+  cloud = create();
+  cloud.init();
+  cloud.schedule(0);
+  await until(() => !!cloud.snapshot().lastSync && !cloud.snapshot().busy);
+  assert.equal((await pull(token, 0)).revision, 1);
+  await tool(access_token, "add_entry", { name: "라면", kind: "EXPENSE", amount: 2000, date: today });
+  cloud.schedule(0);
+  await until(() => ledger.periods[0].entries.length === 1 && !cloud.snapshot().busy);
+  assert.equal(ledger.periods[0].entries[0].amount, 2000);
+  assert.equal(cloud.snapshot().history[0].action, "add_entry");
+
+  const backup = JSON.parse(JSON.stringify(ledger)) as typeof ledger;
+  const added = backup.periods[0].entries[0];
+  const removed = await tool(access_token, "delete_entry", { id: added.id });
+  assert.ok(removed.result);
+  ledger = backup;
+  stored = "";
+  cloud = create();
+  cloud.init();
+  cloud.schedule(0);
+  await until(() => !!cloud.snapshot().lastSync && !cloud.snapshot().busy);
+  assert.equal(ledger.periods[0].entries.length, 0);
+  assert.equal((await tool(access_token, "list_entries", {})).items?.length, 0);
+});
+
+async function until(check: () => boolean) {
+  for (let count = 0; count < 200; count++) {
+    if (check()) return;
+    await delay(15);
+  }
+  assert.fail("The Android web sync state did not reach the expected result.");
+}
+
