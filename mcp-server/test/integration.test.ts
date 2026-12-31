@@ -82,10 +82,19 @@ async function authorize(deviceToken: string) {
   const path = `/oauth/authorize?${params}`;
   const consent = await send(path);
   assert.equal(consent.status, 200);
+  assert.equal(consent.headers.get("Referrer-Policy"), "same-origin");
+  assert.ok(consent.headers.get("Content-Security-Policy")?.split("; ")
+    .includes(`form-action 'self' ${new URL(redirect).origin}`));
   assert.match(await consent.text(), /ChatGPT/);
-  const approval = () => send(path, { method: "POST", redirect: "manual",
-    headers: { Origin: origin, "Content-Type": "application/x-www-form-urlencoded" },
+  const approval = (requestOrigin = origin) => send(path, { method: "POST", redirect: "manual",
+    headers: { Origin: requestOrigin, "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({ pairing, decision: "approve" }).toString() });
+  for (const requestOrigin of ["null", "https://other.example"]) {
+    const rejected = await approval(requestOrigin);
+    assert.equal(rejected.status, 403);
+    assert.equal(rejected.headers.get("Referrer-Policy"), "same-origin");
+    assert.match(await rejected.text(), /코드를 다시 입력해 주세요/);
+  }
   const approvalResponse = await approval();
   assert.equal(approvalResponse.status, 303);
   const callback = new URL(approvalResponse.headers.get("Location")!);

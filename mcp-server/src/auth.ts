@@ -116,11 +116,12 @@ async function authorize(request: Request, db: D1Database, url: URL, origin: str
       new Set(params.keys()).size !== Array.from(params.keys()).length) {
     throw new Problem(400, "invalid_request", "ChatGPT 연동 요청을 확인할 수 없어요.");
   }
-  let message = "";
+  const callback = new URL(client.redirect_uri);
   if (request.method === "POST") {
-    if (request.headers.get("Origin") !== origin) throw new Problem(403, "invalid_origin", "연결 페이지를 다시 열어 주세요.");
+    if (request.headers.get("Origin") !== origin) {
+      return consentPage(url, callback, 403, "브라우저의 승인 요청을 확인할 수 없었어요. 코드를 다시 입력해 주세요.");
+    }
     const approval = await form(request);
-    const callback = new URL(client.redirect_uri);
     callback.searchParams.set("state", state);
     callback.searchParams.set("iss", origin);
     if (approval.get("decision") === "deny") {
@@ -145,8 +146,12 @@ async function authorize(request: Request, db: D1Database, url: URL, origin: str
         return Response.redirect(callback, 303);
       }
     }
-    message = "<p role=\"alert\">코드가 유효하지 않아요. 앱에서 새 코드를 발급해 주세요.</p>";
+    return consentPage(url, callback, 400, "코드가 만료되었거나 이미 사용됐어요. 앱에서 새 코드를 발급해 주세요.");
   }
+  return consentPage(url, callback);
+}
+
+function consentPage(url: URL, callback: URL, status = 200, message = "") {
   return new Response(`<!doctype html><html lang="ko"><head><meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1"><title>족제비 가계부 연결</title>
     <style>body{background:#fbf6f7;color:#34252c;font:16px system-ui,sans-serif;padding:32px 20px}main{max-width:480px;margin:auto}
@@ -154,14 +159,23 @@ async function authorize(request: Request, db: D1Database, url: URL, origin: str
     button{padding:10px 18px;border:1px solid #725664;border-radius:8px;background:white;color:inherit;font:inherit}
     button:first-of-type{background:#725664;color:white}</style></head>
     <body><main><h1>족제비 가계부 연결</h1><p>승인하면 ChatGPT가 이 계정의 가계부를 조회하고 기록을 등록·수정·삭제할 수 있어요.</p>
-    ${message}<form method="post" action="${escape(url.pathname + url.search)}">
-    <label for="pairing">앱에서 발급한 닷츠 연결 코드</label>
-    <input id="pairing" name="pairing" type="password" autocomplete="off" maxlength="64" required>
+    ${message ? `<p role="alert">${escape(message)}</p>` : ""}
+    <form method="post" action="${escape(url.pathname + url.search)}">
+    <p id="pairing-help">휴대폰 앱의 <strong>설정 → 클라우드 동기화 / 닷츠 연동 → 닷츠 연결 코드 발급</strong>에서 받은 코드를 붙여넣으세요.</p>
+    <label for="pairing">닷츠 연결 코드</label>
+    <input id="pairing" name="pairing" type="password" autocomplete="off" autocapitalize="none" spellcheck="false"
+      aria-describedby="pairing-help" maxlength="64" autofocus required>
     <button name="decision" value="approve">연결 승인</button>
     <button name="decision" value="deny" formnovalidate>취소</button></form></main></body></html>`, {
-    status: message ? 400 : 200,
-    headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Referrer-Policy": "no-referrer",
-      "X-Frame-Options": "DENY", "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'" },
+    status,
+    headers: {
+      "Content-Type": "text/html; charset=utf-8",
+      "Cache-Control": "no-store",
+      // Keep Origin on same-origin form POSTs. Chromium also checks form-action on the callback redirect.
+      "Referrer-Policy": "same-origin",
+      "X-Frame-Options": "DENY",
+      "Content-Security-Policy": `default-src 'none'; style-src 'unsafe-inline'; form-action 'self' ${callback.origin}; frame-ancestors 'none'; base-uri 'none'`,
+    },
   });
 }
 
