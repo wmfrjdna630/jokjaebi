@@ -531,7 +531,7 @@
     return totals(ledger, closePeriod(candidate[prevIndex], start, candidate.slice(0, prevIndex)), today).balance;
   }
 
-  function startPeriod(ledger, month, title, start, carry, today) {
+  function startPeriod(ledger, month, title, start, carry, today, requestedEnd) {
     if (start < FIRST_DATE || start > LAST_DATE) throw new Error('올바른 시작일을 선택해 주세요.');
     if (ledger.periods.some((p) => p.start === start)) throw new Error('이미 같은 시작일의 관리 월이 있어요.');
     if (ledger.periods.some((p) => p.month === month)) throw new Error('이미 저장된 관리 연월이에요.');
@@ -549,7 +549,11 @@
     const previous = prevIndex >= 0 ? ledger.periods[prevIndex] : null;
     const nextExisting = prevIndex + 1 < ledger.periods.length ? ledger.periods[prevIndex + 1] : null;
     const defaultEnd = minDate(LAST_DATE, addDays(start, 29));
-    const end = nextExisting ? minDate(defaultEnd, addDays(nextExisting.start, -1)) : defaultEnd;
+    if (requestedEnd && (requestedEnd < start || requestedEnd > LAST_DATE ||
+        (nextExisting && requestedEnd >= nextExisting.start))) {
+      throw new Error('새 관리 월의 종료일을 확인해 주세요.');
+    }
+    const end = requestedEnd || (nextExisting ? minDate(defaultEnd, addDays(nextExisting.start, -1)) : defaultEnd);
     if (end < start) throw new Error('다음 관리 월과 날짜가 겹쳐요.');
 
     const before = prevIndex > 0 ? ledger.periods.slice(0, prevIndex) : [];
@@ -1209,4 +1213,4 @@
     collectNotifications,
     initialDayIndex,
   };
-})(window);
+})(globalThis);

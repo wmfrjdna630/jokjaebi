@@ -646,4 +646,4 @@
     validateLedger,
     buildExcelBytes,
   };
-})(window);
+})(globalThis);
