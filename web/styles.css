@@ -181,6 +181,21 @@ body.is-test-build .app-header {
   flex-shrink: 0;
 }
 
+.detected-inbox-slot {
+  display: flex;
+  justify-content: flex-end;
+  padding: 0 16px 8px;
+  flex-shrink: 0;
+}
+
+.detected-inbox-btn {
+  color: var(--rose);
+  background: var(--pink);
+  border-color: var(--lavender);
+  border-radius: 999px;
+  min-height: 36px;
+}
+
 /* Scroll body */
 .page-scroll {
   flex: 1;
@@ -1115,6 +1130,176 @@ body.is-test-build .app-header {
   font-family: inherit;
   color: var(--ink);
   background: var(--white);
+}
+
+.detection-permission-row {
+  flex-wrap: wrap;
+}
+
+.detection-permission-row > span:first-child {
+  margin-right: auto;
+}
+
+.detected-entry-list {
+  display: grid;
+  gap: 10px;
+}
+
+.detected-entry,
+.detected-draft-source {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper);
+  overflow-wrap: anywhere;
+}
+
+.detected-entry-heading,
+.detected-entry-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.detected-entry-actions {
+  justify-content: flex-end;
+}
+
+.detected-entry-amount {
+  color: var(--plum);
+  font-size: 19px;
+}
+
+.detected-entry-time,
+.detected-entry-source,
+.detected-draft-source {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.detected-entry-source summary {
+  cursor: pointer;
+}
+
+.detected-entry-raw {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.detected-draft-source .detected-entry-raw {
+  max-height: 6em;
+  overflow-y: auto;
+}
+
+.detected-type-choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.detected-type-choices .btn[aria-pressed="true"] {
+  background: var(--pink);
+  border-color: var(--rose);
+  color: var(--rose);
+}
+
+.detected-type-choices.needs-type .btn {
+  border-color: var(--amber-border);
+  background: var(--amber-bg);
+}
+
+.detected-type-required {
+  color: var(--amber);
+  font-size: 13px;
+}
+
+.modal-action-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.modal-actions:empty {
+  display: none;
+}
+
+.batch-actions,
+.batch-badges {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.calendar-title-row > .batch-actions {
+  flex-shrink: 0;
+}
+
+.batch-tabs,
+.batch-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
+}
+
+.batch-tabs .btn[aria-pressed="true"] {
+  background: var(--pink);
+  border-color: var(--rose);
+  color: var(--rose);
+}
+
+.batch-panel,
+.batch-review-row,
+.batch-field {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.batch-panel p,
+.batch-field .field-label {
+  margin: 0;
+}
+
+.batch-textarea {
+  min-height: 105px;
+  resize: vertical;
+}
+
+.batch-copy-buffer {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.batch-error {
+  color: var(--danger);
+  font-size: 13px;
+}
+
+.batch-error:empty,
+.batch-badges:empty {
+  display: none;
+}
+
+.batch-review-row {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 10px;
+}
+
+.batch-review-low {
+  border-color: var(--amber-border);
+  background: var(--amber-bg);
+}
+
+.batch-duplicate {
+  color: #725912;
+  background: #fff3be;
 }
 
 /* End-date stepper in Period dialog */

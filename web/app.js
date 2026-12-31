@@ -3,6 +3,7 @@
 
   const L = global.JokjebiLedger;
   const F = global.JokjebiFiles;
+  const B = global.JokjebiBatchImport;
   const STORAGE_KEY = 'jokjebi-ledger-v2';
   const LEGACY_KEY = 'payday-calendar-v1';
   const DISMISSED_BANNER_KEY = 'jokjebi-dismissed-banners';
@@ -10,6 +11,8 @@
 
   const bridge = global.JokjebiAndroid || null;
   const isAndroidApp = Boolean(bridge);
+  const supportsAutoDetect = typeof bridge?.getAutoDetectConfig === 'function';
+  const supportsImageImport = typeof bridge?.analyzeBatchImages === 'function';
   const isTestBuild = Boolean(isAndroidApp && typeof bridge.isTestBuild === 'function' && bridge.isTestBuild());
 
   const state = {
@@ -26,6 +29,25 @@
     dismissedBanners: loadDismissedBanners(),
     closeInfoPopover: null,
   };
+  let batchDialog = null;
+  let batchImages = { count: 0, revision: 0 };
+  let batchRequest = null;
+  let batchRequestId = 0;
+  const cloud = global.JokjebiCloudSync.create(bridge, {
+    ledger: () => state.ledger,
+    canSync: () => !state.loadError && state.modalStack.length === 0,
+    applyLedger(nextLedger) {
+      saveLedgerToStorage(nextLedger);
+      state.ledger = nextLedger;
+      state.activeEntryId = null;
+      if (!nextLedger.periods.some((period) => period.id === state.selected)) {
+        state.selected = L.latestPeriod(nextLedger)?.id || null;
+        state.expanded = null;
+      }
+    },
+    notice: showToast,
+    changed: () => render(captureScroll()),
+  });
 
   const els = {
     brandBtn: document.getElementById('brand-btn'),
@@ -36,6 +58,8 @@
     modalRoot: document.getElementById('modal-root'),
     toast: document.getElementById('toast'),
     backupInput: document.getElementById('backup-file-input'),
+    detectedInboxSlot: document.getElementById('detected-inbox-slot'),
+    detectedInboxBtn: document.getElementById('detected-inbox-btn'),
   };
 
   if (!isAndroidApp) {
@@ -181,6 +205,7 @@
     }
     const restore = captureScroll();
     saveLedgerToStorage(nextLedger);
+    cloud?.record(state.ledger, nextLedger);
     state.ledger = nextLedger;
     state.activeEntryId = null;
     if (opened) {
@@ -279,6 +304,8 @@
     if (state.loadError) {
       els.pageBody.appendChild(el('div', { className: 'error-banner', text: state.loadError }));
     }
+    const cloudBanner = renderCloudBanner();
+    if (cloudBanner) els.pageBody.appendChild(cloudBanner);
 
     if (state.page === 'CALENDAR') renderCalendar(restore, focus);
     else if (state.page === 'MANAGE') renderManage();
@@ -411,7 +438,10 @@
       onClick: () => openPeriodDialog(null),
     });
 
-    els.pageBody.appendChild(el('div', { className: 'calendar-title-row' }, [titleText, addPeriodBtn]));
+    els.pageBody.appendChild(el('div', { className: 'calendar-title-row' }, [
+      titleText,
+      el('div', { className: 'batch-actions' }, [batchButton(B.ENTRIES), addPeriodBtn]),
+    ]));
 
     if (!period) {
       const empty = el('div', { className: 'panel empty-panel mt-18' }, [
@@ -1092,13 +1122,16 @@
     const rulesPanel = el('section', { className: 'panel mt-12' }, [
       el('div', { className: 'row-between' }, [
         el('h2', { className: 'heading-md', text: '고정비 관리' }),
-        el('button', {
-          type: 'button',
-          className: 'btn btn-primary btn-compact',
-          disabled: Boolean(state.loadError),
-          text: '＋ 일정',
-          onClick: () => openRuleDialog(null),
-        }),
+        el('div', { className: 'batch-actions' }, [
+          batchButton(B.RULES),
+          el('button', {
+            type: 'button',
+            className: 'btn btn-primary btn-compact',
+            disabled: Boolean(state.loadError),
+            text: '＋ 일정',
+            onClick: () => openRuleDialog(null),
+          }),
+        ]),
       ]),
     ]);
 
@@ -1153,6 +1186,7 @@
 
   function renderSettings() {
     els.pageBody.appendChild(el('h1', { className: 'heading-lg', text: '설정' }));
+    if (cloud) els.pageBody.appendChild(renderCloudSettings());
 
     // Item 3 (Plan A) & Item 4: Period card list with direct 달력 / 엑셀 buttons
     const today = state.renderedDay;
@@ -1283,6 +1317,16 @@
     ]);
     els.pageBody.appendChild(reminderPanel);
 
+    if (supportsAutoDetect) els.pageBody.appendChild(renderAutoDetectSettings());
+    if (supportsImageImport) {
+      els.pageBody.appendChild(el('section', { className: 'panel mt-12' }, [
+        el('div', { className: 'row-between' }, [
+          el('h2', { className: 'heading-md', text: 'Gemini 캡처 인식' }),
+          el('button', { type: 'button', className: 'btn btn-compact', text: 'API 키·모델', onClick: openGeminiSettings }),
+        ]),
+      ]));
+    }
+
     const backupPanel = el('section', { className: 'panel mt-12' }, [
       el('h2', { className: 'heading-md', text: '데이터 백업' }),
       el('div', { className: 'settings-stack' }, [
@@ -1302,6 +1346,272 @@
       ]),
     ]);
     els.pageBody.appendChild(backupPanel);
+  }
+
+  const cloudActions = {
+    add_entry: '거래 등록', add_entries_batch: '거래 일괄 등록', update_entry: '거래 수정',
+    delete_entry: '거래 삭제', delete_entries_batch: '거래 일괄 삭제', confirm_unconfirmed_entry: '금액 확정',
+    add_rule: '고정비 규칙 등록', update_rule: '고정비 규칙 수정', delete_rule: '고정비 규칙 삭제',
+    create_period: '관리 월 생성', update_period: '관리 월 수정', delete_period: '관리 월 삭제',
+    update_ledger_settings: '가계부 설정 변경',
+  };
+
+  function cloudNoticeText(notice) {
+    const entry = notice.summary.entries[0];
+    const label = cloudActions[notice.action] || '가계부 변경';
+    return entry ? `${label} · ${L.shortDate(entry.date)} ${L.Kind.label(entry.kind)} ${L.money(entry.amount)} · ${entry.name}` : label;
+  }
+
+  function cloudButton(text, onClick, disabled) {
+    return el('button', { type: 'button', className: 'btn btn-compact', text, onClick, disabled });
+  }
+
+  function renderCloudBanner() {
+    if (!cloud) return null;
+    const { connected, history, seen } = cloud.snapshot();
+    if (!connected) return null;
+    const unread = history.filter((item) => item.revertedAt === null && item.revision > seen);
+    const latest = unread[0];
+    if (!latest) return null;
+    return el('section', { className: 'panel mt-12', 'aria-label': '최근 닷츠 변경' }, [
+      el('div', { className: 'heading-md', text: `닷츠 변경 ${unread.length}건` }),
+      el('div', { className: 'muted-text mt-8', text: cloudNoticeText(latest) }),
+      el('div', { className: 'period-card-actions mt-8' }, [
+        cloudButton('보기', () => {
+          const entry = latest.summary.entries[0];
+          const period = state.ledger.periods.find((item) => item.id === entry?.periodId);
+          if (period) {
+            cloud.dismiss(latest.revision);
+            openPeriod(period);
+            focusDateInCalendar(entry.date);
+          } else {
+            cloud.dismiss(latest.revision);
+            setPage('SETTINGS');
+          }
+        }),
+        cloudButton('되돌리기', () => cloud.rollback(latest.revision)),
+        cloudButton('닫기', () => cloud.dismiss(latest.revision)),
+      ]),
+    ]);
+  }
+
+  function renderCloudSettings() {
+    const config = cloud.snapshot();
+    const panel = el('section', { className: 'panel mt-12', 'aria-label': '클라우드 동기화 설정' }, [
+      el('h2', { className: 'heading-md', text: '클라우드 동기화 / 닷츠 연동' }),
+    ]);
+    if (config.status) panel.appendChild(el('p', { className: 'muted-text', role: 'status', text: config.status }));
+    if (!config.connected) {
+      const server = el('input', { type: 'url', value: config.url, autocomplete: 'off', spellcheck: 'false' });
+      const code = el('input', { type: 'password', maxlength: '64', autocomplete: 'off' });
+      panel.appendChild(el('form', {
+        className: 'settings-stack mt-8',
+        onSubmit: (event) => {
+          event.preventDefault();
+          if (code.value.trim()) cloud.pair(server.value, code.value.trim());
+        },
+      }, [
+        el('p', { className: 'helper-note', text: '연결하면 이 기기의 가계부가 지정한 서버에 저장되고 양방향으로 동기화돼요.' }),
+        el('label', { className: 'settings-stack' }, [el('span', { text: '서버 주소' }), server]),
+        el('label', { className: 'settings-stack' }, [el('span', { text: '앱 연결 코드' }), code]),
+        el('button', { type: 'submit', className: 'btn btn-primary', text: '동기화 연결', disabled: config.busy || Boolean(state.loadError) }),
+      ]));
+      return panel;
+    }
+    const syncTime = config.lastSync ? new Date(config.lastSync).toLocaleString('ko-KR') : '첫 동기화 대기 중';
+    panel.appendChild(el('div', { className: 'settings-stack mt-8' }, [
+      el('div', { className: 'muted-text', text: config.url }),
+      el('div', { className: 'muted-text', text: `최근 동기화 · ${syncTime}` }),
+      el('div', { className: 'period-card-actions' }, [
+        cloudButton('지금 동기화', () => cloud.schedule(0), config.busy || Boolean(state.loadError)),
+        cloudButton('닷츠 연결 코드 발급', () => cloud.dotsCode(showDotsCode), config.busy),
+      ]),
+      el('div', { className: 'period-card-actions' }, [
+        cloudButton('닷츠 권한 해제', () => openConfirmDialog('닷츠 권한 해제',
+          '연결된 모든 닷츠에서 이 가계부를 접속할 권한을 해제할까요?', '해제', () => cloud.revokeDots()), config.busy),
+        cloudButton('이 기기 연결 해제', () => openConfirmDialog('이 기기 연결 해제',
+          '이 기기의 로컬 가계부는 계속 사용할 수 있어요. 클라우드 동기화를 해제할까요?', '해제', () => cloud.disconnect()), config.busy),
+      ]),
+    ]));
+    if (config.history.length) {
+      const list = el('div', { className: 'settings-stack mt-8' }, [
+        el('h3', { className: 'heading-md', text: '최근 닷츠 변경' }),
+      ]);
+      for (const item of config.history) {
+        list.appendChild(el('div', { className: 'setting-row' }, [
+          el('div', {}, [
+            el('span', { text: cloudNoticeText(item) }),
+            el('div', { className: 'muted-text', text: new Date(item.createdAt).toLocaleString('ko-KR') }),
+          ]),
+          item.revertedAt ? el('span', { className: 'muted-text', text: '되돌림' }) :
+            cloudButton('되돌리기', () => cloud.rollback(item.revision), config.busy),
+        ]));
+      }
+      panel.appendChild(list);
+    }
+    return panel;
+  }
+
+  function showDotsCode({ code, expiresAt }) {
+    const input = el('input', { value: code, readonly: 'readonly', 'aria-label': '닷츠 연결 코드' });
+    const endpoint = `${cloud.snapshot().url}/mcp`;
+    openModal({
+      title: '닷츠 연결 코드',
+      bodyNodes: [
+        el('p', { text: 'ChatGPT에서 사용자 지정 MCP를 추가하고 OAuth 화면에 아래 코드를 입력해 주세요.' }),
+        el('div', { className: 'muted-text', text: endpoint }),
+        input,
+        el('div', { className: 'muted-text', text: `${new Date(expiresAt).toLocaleTimeString('ko-KR')}까지 1회 사용할 수 있어요.` }),
+      ],
+      positive: '코드 복사',
+      negative: '닫기',
+      keepOpenOnPositive: true,
+      onPositive: async () => {
+        try {
+          await navigator.clipboard.writeText(code);
+          showToast('코드를 복사했어요.');
+        } catch (_) {
+          input.select();
+        }
+      },
+    });
+  }
+
+  function detectionPermissionRow(title, granted, openSettings) {
+    return el('div', { className: 'setting-row detection-permission-row' }, [
+      el('span', { text: title }),
+      el('span', { className: 'badge ' + (granted ? 'badge-slate' : 'badge-amber'), text: granted ? '허용됨' : '허용 필요' }),
+      el('button', { type: 'button', className: 'btn btn-compact', text: '설정', 'aria-label': title + ' 설정', onClick: openSettings }),
+    ]);
+  }
+
+  function renderAutoDetectSettings() {
+    const config = JSON.parse(bridge.getAutoDetectConfig());
+    const mode = el('select', { className: 'field-select', 'aria-label': '알림 표시 방식' }, [
+      el('option', { value: 'OVERLAY', text: '화면 중앙 팝업' }),
+      el('option', { value: 'NOTIFICATION', text: '상단 알림만' }),
+      el('option', { value: 'INBOX_ONLY', text: '대기함에만 저장' }),
+    ]);
+    mode.value = config.displayMode;
+
+    function save(patch) {
+      if (!bridge.saveAutoDetectConfig(JSON.stringify({ ...config, ...patch }))) {
+        showToast('자동 감지 설정을 저장하지 못했어요.');
+      }
+      refreshAutoDetectSettings();
+    }
+
+    function toggle(label, key) {
+      return el('label', { className: 'checkbox-row' }, [
+        el('input', { type: 'checkbox', checked: config[key], onChange: (event) => save({ [key]: event.target.checked }) }),
+        el('span', { text: label }),
+      ]);
+    }
+
+    mode.addEventListener('change', () => save({ displayMode: mode.value }));
+    const showNotificationPermission = config.displayMode === 'NOTIFICATION' ||
+      (config.displayMode === 'OVERLAY' && config.notifyWhileLocked);
+    return el('section', { id: 'auto-detect-settings', className: 'panel mt-12' }, [
+      el('h2', { className: 'heading-md', text: '자동 알림 감지' }),
+      el('div', { className: 'settings-stack' }, [
+        toggle('은행·카드·문자 알림 자동 감지', 'enabled'),
+        detectionPermissionRow('알림 접근 권한', bridge.isNotificationListenerEnabled(), () => bridge.openNotificationListenerSettings()),
+        el('label', { className: 'field-group' }, [
+          el('span', { className: 'field-label', text: '알림 표시 방식' }),
+          mode,
+        ]),
+        config.displayMode === 'OVERLAY'
+          ? detectionPermissionRow('다른 앱 위에 표시 권한', bridge.canDrawOverlays(), () => bridge.openOverlaySettings())
+          : null,
+        config.displayMode !== 'INBOX_ONLY' ? toggle('잠금 중 상단 알림 받기', 'notifyWhileLocked') : null,
+        showNotificationPermission
+          ? detectionPermissionRow('상단 알림 권한', bridge.canShowDetectedNotifications(), () => bridge.openDetectedNotificationSettings())
+          : null,
+        toggle('카카오톡 금융사 알림톡 감지', 'allowKakaoAlimTalk'),
+        el('div', {
+          className: 'helper-note',
+          text: '은행·카드·문자 앱의 알림 및 내용 미리보기가 켜져 있어야 금액을 읽을 수 있어요. 감지가 자주 끊기면 기기의 배터리 설정에서 이 앱을 ‘제한 없음’으로 바꿔 주세요.',
+        }),
+        el('button', {
+          type: 'button', className: 'btn btn-full', text: '배터리 최적화 설정', onClick: () => bridge.openBatteryOptimizationSettings(),
+        }),
+        el('button', {
+          type: 'button', className: 'btn btn-full', text: '테스트 팝업 띄우기', onClick: () => bridge.showTestDetectedPopup(),
+        }),
+      ]),
+    ]);
+  }
+
+  function refreshAutoDetectSettings() {
+    document.getElementById('auto-detect-settings')?.replaceWith(renderAutoDetectSettings());
+  }
+
+  function refreshDetectedInbox() {
+    const entries = JSON.parse(bridge.getPendingDetectedEntries());
+    els.detectedInboxBtn.textContent = '미등록 알림 ' + entries.length + '건';
+    els.detectedInboxSlot.classList.toggle('hidden', entries.length === 0);
+    const list = state.modalStack.map((card) => card.querySelector('.detected-entry-list')).find(Boolean);
+    if (!list) return;
+    const receivedTime = new Intl.DateTimeFormat('ko-KR', {
+      timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit',
+    });
+    list.replaceChildren(...entries.map((draft) => el('article', { className: 'detected-entry' }, [
+      el('div', { className: 'detected-entry-heading' }, [
+        el('strong', { text: draft.institution }),
+        el('span', {
+          className: 'badge ' + (draft.direction === 'UNKNOWN' ? 'badge-amber' : 'badge-rose'),
+          text: { EXPENSE: '지출 추정', INCOME: '수입 추정' }[draft.direction] || '유형 확인 필요',
+        }),
+      ]),
+      el('strong', { className: 'detected-entry-amount', text: L.money(draft.amount) }),
+      draft.merchant ? el('div', { text: draft.merchant }) : null,
+      el('time', { className: 'detected-entry-time', text: '수신 ' + receivedTime.format(draft.receivedAt) }),
+      el('details', { className: 'detected-entry-source' }, [
+        el('summary', { text: '알림 원문' }),
+        el('div', { className: 'detected-entry-raw', text: draft.rawText }),
+      ]),
+      el('div', { className: 'detected-entry-actions' }, [
+        el('button', { type: 'button', className: 'btn btn-primary', text: '등록', onClick: () => openDetectedDraft(draft) }),
+        el('button', {
+          type: 'button', className: 'btn', text: '무시',
+          onClick: () => {
+            if (!bridge.dismissDetectedEntry(draft.id)) showToast('감지 건을 삭제하지 못했어요.');
+            refreshDetectedInbox();
+          },
+        }),
+      ]),
+    ])));
+    if (entries.length === 0) {
+      list.appendChild(el('div', { className: 'modal-message', text: '미등록 알림이 없어요.' }));
+    }
+  }
+
+  function openDetectedInbox() {
+    openModal({
+      title: '감지 대기함', bodyNodes: [el('div', { className: 'detected-entry-list' })],
+      positive: null, negative: null,
+    });
+    refreshDetectedInbox();
+  }
+
+  function openDetectedDraft(draft) {
+    if (state.loadError) {
+      showToast('가계부 데이터를 복구한 뒤 감지 대기함에서 등록해 주세요.');
+      return;
+    }
+    if (state.ledger.periods.some((period) => period.entries.some((entry) => entry.id === draft.id))) {
+      if (!bridge.dismissDetectedEntry(draft.id)) showToast('이미 등록된 알림이에요.');
+      refreshDetectedInbox();
+      return;
+    }
+    const period = state.ledger.periods.find((p) => p.start <= draft.date && draft.date <= p.end);
+    if (!period) {
+      showToast(draft.date + '에 해당하는 관리 월이 없어요. 알림은 감지 대기함에 남겨 뒀어요.');
+      return;
+    }
+    if (state.modalStack.some((card) => card.dataset.detectedId === draft.id)) return;
+    openPeriod(period);
+    openEntryDialog(period, draft.date, null, false, draft);
   }
 
   // Export & Import
@@ -1399,11 +1709,14 @@
     }
     openConfirmDialog(
       '백업 파일 불러오기',
-      '현재 저장된 기록을 선택한 백업 파일의 내용으로 바꿀까요?',
+      cloud?.snapshot().connected
+        ? '현재 기록을 백업 내용으로 바꾸고 클라우드에도 변경 사항을 동기화할까요?'
+        : '현재 저장된 기록을 선택한 백업 파일의 내용으로 바꿀까요?',
       '불러오기',
       () =>
         perform(() => {
           saveLedgerToStorage(parsed);
+          cloud?.record(state.ledger, parsed);
           state.ledger = parsed;
           state.loadError = null;
           state.selected = L.latestPeriod(parsed)?.id || null;
@@ -1440,6 +1753,7 @@
     clearChildren(els.modalRoot);
     els.modalRoot.classList.add('hidden');
     els.modalRoot.setAttribute('aria-hidden', 'true');
+    cloud?.schedule();
   }
 
   function pushModal(modalEl) {
@@ -1456,6 +1770,7 @@
     if (state.modalStack.length === 0) {
       els.modalRoot.classList.add('hidden');
       els.modalRoot.setAttribute('aria-hidden', 'true');
+      cloud?.schedule();
     } else {
       els.modalRoot.appendChild(state.modalStack[state.modalStack.length - 1]);
     }
@@ -1477,6 +1792,7 @@
     positiveDanger = false,
     negative = '취소',
     neutral = null,
+    positiveDisabled = false,
     keepOpenOnPositive = false,
     onPositive,
   }) {
@@ -1526,6 +1842,7 @@
           type: 'button',
           className: `modal-action-btn ${positiveDanger ? 'modal-action-danger' : 'modal-action-positive'}`,
           text: positive,
+          disabled: positiveDisabled,
           onClick: () => {
             try {
               const shouldClose = onPositive();
@@ -1539,6 +1856,7 @@
     }
     card.appendChild(actions);
     pushModal(card);
+    return card;
   }
 
   function openConfirmDialog(title, message, positiveLabel, onConfirm, danger) {
@@ -1664,6 +1982,290 @@
     const val = Number(trimmed);
     if (!L.isIntInRange(val, 1, L.MAX_AMOUNT)) throw new Error('1원 이상인 금액을 입력해 주세요.');
     return val;
+  }
+
+  function batchButton(mode) {
+    return el('button', {
+      type: 'button', className: 'btn btn-compact', text: '일괄 등록', disabled: Boolean(state.loadError),
+      onClick: () => openBatchImport(mode),
+    });
+  }
+
+  function batchField(label, control) {
+    return el('label', { className: 'batch-field' }, [el('span', { className: 'field-label', text: label }), control]);
+  }
+
+  function batchSelect(options, value, onChange) {
+    const select = el('select', { className: 'field-input', onChange }, options.map(([key, label]) =>
+      el('option', { value: key, text: label })
+    ));
+    select.value = value;
+    return select;
+  }
+
+  function openGeminiSettings(onChange) {
+    if (typeof onChange !== 'function') onChange = null;
+    const config = JSON.parse(bridge.getBatchGeminiSettings());
+    const key = el('input', {
+      type: 'password', className: 'field-input', autocomplete: 'off',
+      placeholder: config.hasKey ? '저장된 키가 있어요' : 'Gemini API 키 입력',
+    });
+    const model = el('input', {
+      type: 'text', className: 'field-input', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false',
+      value: config.model, placeholder: config.defaultModel,
+    });
+    openModal({
+      title: 'Gemini API 설정',
+      bodyNodes: [
+        batchField('API 키', key),
+        batchField('모델명', model),
+        el('p', { className: 'field-hint', text: 'Google AI Studio의 유료 프로젝트 키를 사용하세요. AI Studio의 Spend에서 프로젝트 월간 지출 한도를 약 1만 원으로 설정할 수 있어요.' }),
+      ],
+      neutral: config.hasKey ? {
+        label: '키 삭제', danger: true, keepOpen: true,
+        action: () => {
+          if (!bridge.clearBatchGeminiKey()) { showToast('API 키를 삭제하지 못했어요.'); return; }
+          popModal();
+          onChange?.();
+          showToast('API 키를 삭제했어요.');
+        },
+      } : null,
+      onPositive: () => {
+        const error = bridge.saveBatchGeminiSettings(key.value.trim(), model.value.trim());
+        if (error) throw new Error(error);
+        key.value = '';
+        onChange?.();
+        showToast('Gemini 설정을 저장했어요.');
+      },
+    });
+  }
+
+  async function copyBatchPrompt(prompt, textarea) {
+    if (supportsImageImport) {
+      bridge.copyBatchPrompt(prompt);
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(prompt);
+    } catch (_) {
+      const copy = el('textarea', {
+        className: 'batch-copy-buffer', value: prompt, readonly: true, 'aria-label': '복사용 AI 프롬프트',
+      });
+      textarea.after(copy);
+      copy.select();
+      const success = document.execCommand('copy');
+      if (!success) {
+        copy.className = 'field-input batch-textarea';
+        showToast('프롬프트를 직접 복사해 주세요.');
+        return;
+      }
+      copy.remove();
+    }
+    showToast('AI 프롬프트를 복사했어요.');
+  }
+
+  function openBatchImport(initialMode, shared = false) {
+    if (state.loadError) {
+      showToast('백업 파일을 불러온 뒤 기록을 저장할 수 있어요.');
+      return;
+    }
+    if (shared && batchDialog && batchDialog.card === state.modalStack.at(-1)) {
+      batchDialog.showImages();
+      return;
+    }
+
+    let tab = supportsImageImport ? 'image' : 'text';
+    const mode = batchSelect([[B.ENTRIES, '거래 내역'], [B.RULES, '고정비 일정']], initialMode, () => refresh());
+    const textInput = el('textarea', {
+      className: 'field-input batch-textarea', placeholder: 'AI 결과 붙여넣기', 'aria-label': 'AI 결과 붙여넣기',
+      onPaste: () => setTimeout(() => {
+        if (textInput.value.trim() && dialog.card === state.modalStack.at(-1)) preview();
+      }, 0),
+    });
+    const textError = el('div', { className: 'batch-error', role: 'status' });
+    const imageError = el('div', { className: 'batch-error', role: 'status' });
+    const imageStatus = el('div', { className: 'field-hint', role: 'status' });
+    const imageTab = el('button', { type: 'button', className: 'btn', text: '캡처 자동 인식', onClick: () => { tab = 'image'; refresh(); } });
+    const textTab = el('button', { type: 'button', className: 'btn', text: '결과 붙여넣기', onClick: () => { tab = 'text'; refresh(); } });
+    const pick = el('button', { type: 'button', className: 'btn', text: '갤러리에서 선택', onClick: () => bridge.pickBatchImages() });
+    const settings = el('button', { type: 'button', className: 'btn', text: 'API 키·모델 설정', onClick: () => openGeminiSettings(refresh) });
+    const imagePanel = el('div', { className: 'batch-panel' }, [
+      el('p', { className: 'field-hint', text: '갤러리에서 최대 5장을 선택하거나 다른 앱의 공유 메뉴에서 보내세요.' }),
+      el('div', { className: 'batch-actions' }, [pick, settings]),
+      imageStatus, imageError,
+    ]);
+    const textPanel = el('div', { className: 'batch-panel' }, [
+      el('p', { className: 'field-hint', text: 'AI에 캡처와 프롬프트를 보내고, 받은 결과를 아래에 붙여넣으세요.' }),
+      el('button', {
+        type: 'button', className: 'btn', text: 'AI 프롬프트 복사',
+        onClick: () => copyBatchPrompt(B.prompt(mode.value, L.seoulToday()), textInput),
+      }),
+      textInput, textError,
+    ]);
+
+    function preview() {
+      try {
+        const rows = B.parse(textInput.value, mode.value, state.ledger);
+        textError.textContent = '';
+        openBatchReview(mode.value, rows);
+      } catch (err) {
+        textError.textContent = err.message;
+      }
+    }
+
+    function requestAnalysis() {
+      const { count, revision } = batchImages;
+      const chosenMode = mode.value;
+      openConfirmDialog('Gemini로 이미지 보내기',
+        `사진 ${count}장을 Google Gemini로 보내 인식할까요? 사진에 계좌번호 등 민감한 정보가 있는지 확인해 주세요. API 사용량에 따라 요금이 발생할 수 있어요.`,
+        '전송하고 인식', () => {
+          if (revision !== batchImages.revision || batchRequest) {
+            showToast('선택한 사진을 확인한 뒤 다시 시도해 주세요.');
+            return;
+          }
+          const id = ++batchRequestId;
+          batchRequest = { id, dialog, mode: chosenMode, revision };
+          imageError.textContent = '';
+          refresh();
+          bridge.analyzeBatchImages(id, revision, B.prompt(chosenMode, L.seoulToday()), JSON.stringify(B.schema(chosenMode)));
+        });
+    }
+
+    function refresh() {
+      const image = tab === 'image';
+      const busy = Boolean(batchRequest);
+      const hasKey = supportsImageImport && JSON.parse(bridge.getBatchGeminiSettings()).hasKey;
+      textError.textContent = '';
+      imageTab.setAttribute('aria-pressed', String(image));
+      textTab.setAttribute('aria-pressed', String(!image));
+      imagePanel.classList.toggle('hidden', !image);
+      textPanel.classList.toggle('hidden', image);
+      pick.disabled = busy;
+      settings.disabled = busy;
+      mode.disabled = busy && image;
+      textTab.disabled = busy && image;
+      imageStatus.textContent = busy ? 'Gemini가 사진을 읽고 있어요…' : batchImages.count ? `사진 ${batchImages.count}장 선택됨` : '선택된 사진이 없어요.';
+      settings.textContent = hasKey ? 'API 키·모델 설정' : 'Gemini API 키 등록';
+      action.textContent = image ? '사진 인식' : '검수 목록 보기';
+      action.disabled = image && (busy || !batchImages.count || !hasKey);
+    }
+
+    const card = openModal({
+      title: '일괄 등록',
+      bodyNodes: [
+        batchField('등록할 유형', mode),
+        supportsImageImport ? el('div', { className: 'batch-tabs' }, [imageTab, textTab]) : null,
+        supportsImageImport ? imagePanel : null,
+        textPanel,
+      ],
+      positive: '검수 목록 보기', negative: '닫기', keepOpenOnPositive: true,
+      onPositive: () => tab === 'image' ? requestAnalysis() : preview(),
+    });
+    const action = card.querySelector('.modal-action-positive');
+    const dialog = { card, refresh, imageError, showImages() { tab = 'image'; imageError.textContent = ''; refresh(); } };
+    batchDialog = dialog;
+    refresh();
+  }
+
+  function openBatchReview(mode, rows) {
+    const ruleMode = mode === B.RULES;
+    const targetPeriod = ruleMode ? getSyncTargetPeriod() : null;
+    const applyCurrent = el('input', { type: 'checkbox', checked: Boolean(targetPeriod) });
+    let checks = B.review(rows, mode, state.ledger);
+    const controls = rows.map((row, index) => {
+      const select = el('input', { type: 'checkbox', onChange: () => { row.selected = select.checked; refresh(); } });
+      const badges = el('div', { className: 'batch-badges', role: 'status' });
+      function edit(key, value) {
+        const wasDuplicate = checks[index].duplicate;
+        row[key] = value;
+        if (row.selected === true && !wasDuplicate && B.review(rows, mode, state.ledger)[index].duplicate) row.selected = null;
+        refresh();
+      }
+      function input(label, key, attributes) {
+        return batchField(label, el('input', {
+          className: 'field-input', type: 'text', value: row[key], ...attributes,
+          onInput: (event) => edit(key, event.target.value),
+        }));
+      }
+      function toggle(label, key) {
+        const check = el('input', { type: 'checkbox', checked: row[key], onChange: () => edit(key, check.checked) });
+        return el('label', { className: 'checkbox-row', dataset: { batchOption: key } }, [check, el('span', { text: label })]);
+      }
+      const kind = batchSelect([['', '선택'], [L.Kind.EXPENSE, '지출'], [L.Kind.INCOME, '수입']], row.kind,
+        (event) => edit('kind', event.target.value));
+      const notify = ruleMode ? toggle('고정비 알림', 'notify') : null;
+      const card = el('section', { className: 'batch-review-row' }, [
+        el('label', { className: 'checkbox-row' }, [select, el('span', { text: `${index + 1}번 항목 등록` })]),
+        badges,
+        input(ruleMode ? '일정 이름' : '거래 이름', 'name'),
+        el('div', { className: 'batch-fields' }, [
+          ruleMode ? input('매월 예정일 (1~31)', 'day', { type: 'number', min: 1, max: 31, inputmode: 'numeric' })
+            : input('날짜', 'date', { type: 'date', min: L.FIRST_DATE, max: L.LAST_DATE }),
+          batchField('거래 유형', kind),
+          input('금액 (원)', 'amount', { inputmode: 'numeric' }),
+          input('계좌·카드', 'account'),
+        ]),
+        ruleMode ? batchField('주말·공휴일 처리', batchSelect(Object.values(L.HolidayShift)
+          .filter((value) => typeof value === 'string').map((value) => [value, L.HolidayShift.label(value)]),
+          row.holidayShift, (event) => edit('holidayShift', event.target.value))) : null,
+        ruleMode ? toggle('금액 변동 (미확정)', 'variable') : null,
+        notify,
+      ]);
+      return { card, select, badges, notify };
+    });
+
+    function refresh() {
+      checks = B.review(rows, mode, state.ledger);
+      checks.forEach((check, index) => {
+        const { card, select, badges, notify } = controls[index];
+        select.checked = check.selected;
+        select.disabled = !check.enabled;
+        card.classList.toggle('batch-review-low', rows[index].low);
+        if (notify) notify.classList.toggle('hidden', rows[index].kind !== L.Kind.EXPENSE);
+        const notices = [];
+        if (check.noPeriod) notices.push(['관리 월 없음', 'batch-error']);
+        if (check.invalid) notices.push(['필수 항목을 확인해 주세요', 'batch-error']);
+        if (rows[index].low) notices.push(['인식 불확실', 'badge badge-amber']);
+        if (check.duplicate) {
+          const label = check.existingDuplicate
+            ? (ruleMode ? '이미 등록된 고정비와 유사' : '이미 등록된 내역과 유사')
+            : '이번 목록에 유사한 항목 있음';
+          notices.push([label, 'badge batch-duplicate']);
+        }
+        if (check.period) notices.push([L.monthLabel(check.period.month), 'badge badge-slate']);
+        const signature = JSON.stringify(notices);
+        if (badges.dataset.notices !== signature) {
+          badges.dataset.notices = signature;
+          badges.replaceChildren(...notices.map(([text, className]) => el('span', { className, text })));
+        }
+      });
+      const count = checks.filter((check) => check.selected).length;
+      action.textContent = `선택한 ${count}건 일괄 등록`;
+      action.disabled = count === 0;
+    }
+
+    const card = openModal({
+      title: ruleMode ? '고정비 일정 검수' : '거래 내역 검수',
+      bodyNodes: [
+        targetPeriod ? el('label', { className: 'checkbox-row' }, [applyCurrent,
+          el('span', { text: `현재 관리 월(${L.monthLabel(targetPeriod.month)})에도 바로 반영` }),
+        ]) : null,
+        ...controls.map((control) => control.card),
+      ],
+      positive: '일괄 등록', negative: '돌아가기', keepOpenOnPositive: true,
+      onPositive: () => {
+        const periodId = applyCurrent.checked ? targetPeriod?.id : null;
+        if (periodId && !state.ledger.periods.some((period) => period.id === periodId)) throw new Error('반영할 관리 월을 다시 선택해 주세요.');
+        const result = B.save(state.ledger, rows, mode, L.seoulToday(), periodId);
+        if (!result.count) { refresh(); return; }
+        commit(result.ledger);
+        popModal();
+        if (batchDialog && batchDialog.card === state.modalStack.at(-1)) popModal();
+        showToast(`${result.count}건을 등록했어요.`);
+      },
+    });
+    const action = card.querySelector('.modal-action-positive');
+    refresh();
   }
 
   // Dialogs
@@ -2334,11 +2936,13 @@
     });
   }
 
-  function openEntryDialog(period, dayIso, entry, confirmMode) {
+  function openEntryDialog(period, dayIso, entry, confirmMode, draft) {
     const today = L.seoulToday();
     const fixed = Boolean(entry && entry.ruleId != null);
     let date = entry ? entry.date : dayIso || L.clampDate(today, period.start, period.end);
-    let kind = entry ? entry.kind : L.Kind.EXPENSE;
+    let kind = draft
+      ? ({ EXPENSE: L.Kind.EXPENSE, INCOME: L.Kind.INCOME }[draft.direction] || null)
+      : entry ? entry.kind : L.Kind.EXPENSE;
     let prepaid = null;
     const pending = !entry ? L.totals(state.ledger, period, today).pending : [];
 
@@ -2363,14 +2967,14 @@
       type: 'number',
       inputmode: 'numeric',
       className: 'field-input',
-      value: entry ? String(entry.amount) : '',
+      value: entry ? String(entry.amount) : draft?.amount ?? '',
     });
     amountInput.addEventListener('focus', () => amountInput.select());
 
     const memoInput = el('input', {
       type: 'text',
       className: 'field-input',
-      value: entry ? entry.memo || '' : '',
+      value: entry ? entry.memo || '' : draft?.memo ?? '',
       placeholder: '예: 점심 식사, 약속 예산 (선택)',
     });
 
@@ -2391,7 +2995,7 @@
           '일반 지출',
           (idx) => {
             prepaid = idx >= 0 ? candidates[idx] : null;
-            amountInput.value = prepaid ? String(prepaid.amount) : '';
+            if (!draft) amountInput.value = prepaid ? String(prepaid.amount) : '';
             prepayBtn.textContent = prepaid ? `고정비 미리 결제 · ${prepaid.name}` : '고정비 미리 결제';
           }
         );
@@ -2404,12 +3008,19 @@
       if (prepaid && (!visible || date >= prepaid.date)) {
         prepaid = null;
         prepayBtn.textContent = '고정비 미리 결제';
-        amountInput.value = '';
+        if (!draft) amountInput.value = '';
       }
     }
 
     const bodyNodes = [];
     let dateInput = null;
+    let dialog;
+    if (draft) {
+      bodyNodes.push(el('div', { className: 'detected-draft-source' }, [
+        el('strong', { text: draft.institution + ' · 알림 원문' }),
+        el('div', { className: 'detected-entry-raw', text: draft.rawText }),
+      ]));
+    }
 
     if (confirmMode && entry) {
       bodyNodes.push(
@@ -2421,7 +3032,7 @@
       bodyNodes.push(fieldGroup('실제 결제 금액', amountInput));
       bodyNodes.push(fieldGroup('메모', memoInput));
     } else {
-      if (dayIso && !entry) {
+      if (dayIso && !entry && !draft) {
         bodyNodes.push(el('div', { className: 'modal-note', text: L.shortDate(date) }));
       } else {
         // Item 7: Fixed entries can also edit date freely within period range
@@ -2444,18 +3055,42 @@
         bodyNodes.push(fieldGroup('거래 이름', nameInput));
       }
 
-      const kindBtn = el('button', {
-        type: 'button',
-        className: 'btn choice-btn',
-        text: L.Kind.label(kind),
-        onClick: () =>
-          openOptionPicker('거래 유형', ['지출', '수입'], kind === L.Kind.INCOME ? 1 : 0, null, (idx) => {
-            kind = idx === 1 ? L.Kind.INCOME : L.Kind.EXPENSE;
-            kindBtn.textContent = L.Kind.label(kind);
-            updatePrepayUi();
-          }),
-      });
-      bodyNodes.push(fieldGroup('거래 유형', kindBtn));
+      if (draft) {
+        const hint = el('div', {
+          className: kind ? 'helper-note' : 'detected-type-required',
+          text: kind ? '자동 추정됨 · 탭해서 변경' : '저장하려면 지출 또는 수입을 선택해 주세요.',
+        });
+        const choices = el('div', { className: 'detected-type-choices', role: 'group', 'aria-label': '거래 유형' });
+        for (const option of [L.Kind.EXPENSE, L.Kind.INCOME]) {
+          choices.appendChild(el('button', {
+            type: 'button', className: 'btn', text: L.Kind.label(option), value: option, 'aria-pressed': String(kind === option),
+            onClick: () => {
+              kind = option;
+              for (const sibling of choices.children) sibling.setAttribute('aria-pressed', String(sibling.value === kind));
+              hint.className = 'helper-note';
+              hint.textContent = '선택한 유형으로 저장돼요.';
+              choices.classList.remove('needs-type');
+              dialog.querySelector('.modal-action-positive').disabled = false;
+              updatePrepayUi();
+            },
+          }));
+        }
+        choices.classList.toggle('needs-type', !kind);
+        bodyNodes.push(fieldGroup('거래 유형', choices, hint));
+      } else {
+        const kindBtn = el('button', {
+          type: 'button',
+          className: 'btn choice-btn',
+          text: L.Kind.label(kind),
+          onClick: () =>
+            openOptionPicker('거래 유형', ['지출', '수입'], kind === L.Kind.INCOME ? 1 : 0, null, (idx) => {
+              kind = idx === 1 ? L.Kind.INCOME : L.Kind.EXPENSE;
+              kindBtn.textContent = L.Kind.label(kind);
+              updatePrepayUi();
+            }),
+        });
+        bodyNodes.push(fieldGroup('거래 유형', kindBtn));
+      }
 
       if (!entry) bodyNodes.push(prepayBtn);
       bodyNodes.push(fieldGroup('금액', amountInput));
@@ -2480,11 +3115,14 @@
           ? '거래 수정'
           : '거래 추가';
 
-    openModal({
+    dialog = openModal({
       title,
       bodyNodes,
       positive: confirmMode ? '확정' : '저장',
+      positiveDisabled: !kind,
       onPositive: () => {
+        if (!kind) throw new Error('거래 유형을 선택해 주세요.');
+        if (draft && !dateInput.value) throw new Error('날짜를 선택해 주세요.');
         if (dateInput && dateInput.value) date = dateInput.value;
         const value = parsePositiveAmount(amountInput.value);
         const memoText = memoInput.value.trim();
@@ -2518,7 +3156,7 @@
           };
         } else {
           updated = {
-            id: L.newId(),
+            id: draft?.id || L.newId(),
             name: L.Kind.label(kind),
             kind,
             amount: value,
@@ -2531,8 +3169,13 @@
           };
         }
         commit(L.saveEntry(state.ledger, period, updated, today, Boolean(prepaid)), { focus: date });
+        if (draft) {
+          if (!bridge.dismissDetectedEntry(draft.id)) showToast('거래는 저장됐어요. 대기함을 갱신하지 못했어요.');
+          refreshDetectedInbox();
+        }
       },
     });
+    if (draft) dialog.dataset.detectedId = draft.id;
   }
 
   // Navigation & Global Events
@@ -2556,6 +3199,15 @@
   });
 
   // Android Back Button & Native Callbacks
+  if (supportsAutoDetect) {
+    els.detectedInboxBtn.addEventListener('click', openDetectedInbox);
+    global.jokjebiOpenEntryDraft = (json) => openDetectedDraft(JSON.parse(json));
+    global.jokjebiRefreshAutoDetect = (includeSettings) => {
+      refreshDetectedInbox();
+      if (includeSettings) refreshAutoDetectSettings();
+    };
+  }
+
   global.jokjebiHandleBack = function () {
     if (state.modalStack.length > 0) {
       popModal();
@@ -2583,6 +3235,28 @@
     showToast(msg || '가계부 JSON 백업을 읽지 못했어요.');
   };
 
+  global.jokjebiOnBatchImages = function (count, revision, shared, error) {
+    batchImages = { count, revision };
+    if (shared) openBatchImport(B.ENTRIES, true);
+    if (!batchDialog || !state.modalStack.includes(batchDialog.card)) return;
+    batchDialog.imageError.textContent = error;
+    batchDialog.refresh();
+  };
+
+  global.jokjebiOnBatchAnalysis = function (id, raw, error) {
+    if (batchRequest?.id !== id) return;
+    const { dialog, mode, revision } = batchRequest;
+    batchRequest = null;
+    batchDialog?.refresh();
+    if (dialog.card !== state.modalStack.at(-1) || revision !== batchImages.revision) return;
+    try {
+      if (error) throw new Error(error);
+      openBatchReview(mode, B.parse(raw, mode, state.ledger));
+    } catch (err) {
+      dialog.imageError.textContent = err.message;
+    }
+  };
+
   // Midnight / date change check on foreground resume and every 20 seconds
   function syncRenderedDayIfChanged() {
     const nowDay = L.seoulToday();
@@ -2592,13 +3266,23 @@
   }
 
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) syncRenderedDayIfChanged();
+    if (!document.hidden) {
+      syncRenderedDayIfChanged();
+      cloud?.schedule(0);
+    }
   });
   window.addEventListener('focus', syncRenderedDayIfChanged);
+  window.addEventListener('online', () => cloud?.schedule(0));
   setInterval(syncRenderedDayIfChanged, 20000);
+  if (cloud) setInterval(() => {
+    if (!document.hidden) cloud.schedule(0);
+  }, 60000);
+  global.jokjebiCloudResume = () => cloud?.schedule(0);
 
   // Boot
   loadInitialLedger();
+  cloud?.init();
   state.selected = L.latestPeriod(state.ledger)?.id || null;
   render();
+  if (supportsAutoDetect) refreshDetectedInbox();
 })(window);
