@@ -1,5 +1,6 @@
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
-import { deviceUser, discovery, mcpUser, newDotsCode, oauth, originFor, pairDevice, scope } from "./auth.ts";
+import { deviceUser, discovery, mcpUser, oauth, originFor, pairDevice, scope } from "./auth.ts";
+import { appExchange, appStart, googleCallback } from "./google.ts";
 import { json, Problem, readJson, type Env } from "./http.ts";
 import { pushSchema, rollbackSchema, Store } from "./store.ts";
 import { apply, configuration, logConflict, policy, publicSettings, requireAccess, revokeDots, status, trackSync } from "./access.ts";
@@ -20,12 +21,16 @@ export default {
       }
       if (request.method === "POST" && path === "/api/public") return json(publicSettings(await configuration(env.DB)));
       const isAdmin = path.startsWith("/api/admin/");
-      if (path.startsWith("/oauth/") || path === "/api/device/pair" || path === "/api/register" || isAdmin) {
+      if (path.startsWith("/oauth/") || path === "/auth/app/start" || path === "/api/auth/google/exchange" ||
+          path === "/api/device/pair" || path === "/api/register" || isAdmin) {
         const ip = request.headers.get("CF-Connecting-IP") ?? "local";
         const { success } = await env.AUTH_LIMIT.limit({ key: `${isAdmin ? "admin" : path}:${ip}` });
         if (!success) throw new Problem(429, "rate_limited", "잠시 뒤에 연결을 다시 시도해 주세요.");
+        if (path === "/oauth/google/callback" && request.method === "GET") return await googleCallback(request, env, url, origin);
         if (path.startsWith("/oauth/")) return await oauth(request, env, url, origin);
+        if (path === "/auth/app/start" && ["GET", "POST"].includes(request.method)) return await appStart(request, env, url, origin);
         if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
+        if (path === "/api/auth/google/exchange") return await appExchange(request, env);
         if (isAdmin) return await admin(request, env, path);
         if (path === "/api/register") return await apply(request, env.DB);
         return await pairDevice(request, env.DB);
@@ -62,7 +67,10 @@ export default {
         if (path === "/api/status") return json(await status(env.DB, user));
         if (path === "/api/apply") return await apply(request, env.DB, user);
         if (path === "/api/device/revoke-dots") {
-          await env.DB.batch(revokeDots(env.DB, user));
+          await env.DB.batch([
+            env.DB.prepare("UPDATE access_policy SET version=? WHERE user_id=?").bind(crypto.randomUUID(), user),
+            ...revokeDots(env.DB, user),
+          ]);
           return json({ ok: true });
         }
         if (path === "/api/device/disconnect") {
@@ -71,10 +79,6 @@ export default {
         }
         const [p, c] = await Promise.all([policy(env.DB, user), configuration(env.DB)]);
         if (path === "/api/vision/analyze") return await analyze(request, env, p, c);
-        if (path === "/api/device/dots-code") {
-          requireAccess(p, c, "dots");
-          return await newDotsCode(env.DB, user);
-        }
         requireAccess(p, c, "cloud");
         const store = new Store(env.DB, user);
         switch (path) {

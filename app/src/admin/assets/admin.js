@@ -11,8 +11,12 @@
     conflict: '동기화 충돌', 402: '402 크레딧 부족', 429: '429 호출 제한' };
   const time = value => value ? new Date(value).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' }) : '기록 없음';
 
+  let sessionOwner = '';
+  let adminOpen = false;
+
   global.JokjebiAdmin = function ({ el, cloud, openModal, openConfirmDialog, closeAllModals, showToast, field, select }) {
-    if (global.jokjebiLockAdmin) return;
+    if (adminOpen) return;
+    adminOpen = true;
     const stack = (...children) => el('div', { className: 'settings-stack' }, children);
     const hint = text => el('div', { className: 'muted-text', text });
     const heading = text => el('strong', { text });
@@ -30,33 +34,37 @@
     const password = input('password', '', { maxlength: 128, placeholder: '관리자 인증값' });
     const content = stack();
     const status = el('div', { className: 'field-hint', role: 'status' });
-    let owner = '';
     let data;
     let tab = '승인함';
     let busy = false;
     let closed = false;
     const card = openModal({
-      title: '관리자 운영', bodyNodes: [status, content], negative: '잠금 · 닫기',
+      title: '관리자 운영', bodyNodes: [status, content], negative: '닫기',
       onClose: () => {
         closed = true;
-        owner = password.value = '';
+        adminOpen = false;
+        delete global.jokjebiAdminGoogleSignedIn;
+        password.value = '';
         data = null;
         content.replaceChildren();
-        delete global.jokjebiLockAdmin;
       },
     });
     card.classList.add('admin-console');
-    global.jokjebiLockAdmin = closeAllModals;
+    global.jokjebiAdminGoogleSignedIn = () => {
+      sessionOwner = '';
+      request('dashboard');
+    };
 
     function login() {
-      content.replaceChildren(field('관리자 인증', password),
-        hint('운영 화면을 닫거나 앱을 떠나면 다시 인증해야 해요.'),
-        button('인증하고 열기', () => {
-          if (busy) return;
-          owner = password.value.trim();
-          password.value = '';
-          request('dashboard');
-        }, 'btn-primary'));
+      content.replaceChildren(button('관리자 Google 로그인', cloud.googleLogin, 'btn-primary'),
+        hint('운영 화면을 닫아도 앱을 종료하거나 잠글 때까지 인증이 유지돼요.'),
+        el('details', {}, [el('summary', { text: '비상용 관리자 인증' }), field('관리자 인증값', password),
+          button('인증하고 열기', () => {
+            if (busy || !password.value.trim()) return;
+            sessionOwner = password.value.trim();
+            password.value = '';
+            request('dashboard');
+          })]));
     }
 
     async function request(action, body = {}) {
@@ -65,7 +73,7 @@
       status.textContent = '처리 중…';
       content.inert = true;
       try {
-        const result = await cloud.admin(action, { ...body, owner });
+        const result = await cloud.admin(action, { ...body, owner: sessionOwner });
         if (closed) return;
         data = result;
         render();
@@ -77,7 +85,8 @@
         if (closed) return;
         status.textContent = error.message;
         if (!data || error.code === 'invalid_admin') {
-          owner = '';
+          sessionOwner = '';
+          if (error.code === 'invalid_admin' && cloud.snapshot().adminUnlocked) cloud.lockAdmin();
           data = null;
           login();
         }
@@ -96,11 +105,19 @@
       const ownConnected = cloud.snapshot().connected;
       content.replaceChildren(
         row(heading(`사진 인식 ${c.enabled ? 'ON' : 'OFF'} · ${c.maintenance ? '점검 중' : '정상 운영'}`),
-          button('새로고침', () => request('dashboard'))),
-        !ownConnected && row(hint('이 관리자 기기가 아직 본인 계정에 연결되지 않았어요.'),
+          actions(
+            button('새로고침', () => request('dashboard')),
+            button('잠금', () => {
+              sessionOwner = '';
+              cloud.lockAdmin();
+              data = null;
+              closeAllModals();
+              showToast('관리자 세션을 잠갔어요.');
+            }))),
+        sessionOwner && !ownConnected && row(hint('이 관리자 기기가 아직 본인 계정에 연결되지 않았어요.'),
           button('내 기기 즉시 연결', async () => {
             if (busy || closed) return;
-            await cloud.connectOwner(owner);
+            await cloud.connectOwner(sessionOwner);
             if (!closed) request('dashboard');
           }, 'btn-primary')),
         hint(`오늘 ${data.counts.today}/${c.total_daily}회 · 이번 달 ${data.counts.this_month}/${c.total_monthly}회 (한국 시간)`),
@@ -116,7 +133,7 @@
     }
 
     function member(u) {
-      const label = `${u.nickname || '기존 계정'} · ${u.user_id.slice(0, 8)}`;
+      const label = `${u.display_name || u.nickname || '기존 계정'} · ${u.email || u.user_id.slice(0, 8)}`;
       const channelLabel = channels[u.app_channel] || u.app_channel || '실사용';
       const save = (action, more = {}) => request('users', { user: u.user_id, version: u.version, action, ...more });
       const box = el('section', { className: 'panel settings-stack' }, [
@@ -128,13 +145,13 @@
         const change = action => save(action, { service: key });
         box.appendChild(row(hint(`${title} · ${states[state]}`),
           state === 'pending' && actions(
-            button('승인', () => change('approve'), 'btn-primary', key === 'dots' && u.cloud !== 'approved'),
+            button('승인', () => change('approve'), 'btn-primary', key === 'dots' && u.cloud === 'denied'),
             button('거절', () => change('deny'))),
           state === 'approved' && button('해제', () => openConfirmDialog(title + ' 해제',
             label + (key === 'cloud' ? '의 동기화와 닷츠 연결을 함께 해제할까요?' : '의 권한을 해제할까요?'),
             '해제', () => { change('revoke'); }, true))));
       }
-      if (u.dots === 'pending' && u.cloud !== 'approved') box.appendChild(hint('클라우드를 먼저 승인해 주세요.'));
+      if (u.dots === 'pending' && ['pending', 'none'].includes(u.cloud)) box.appendChild(hint('닷츠를 승인하면 클라우드도 함께 승인돼요.'));
       if (tab === '사용자') {
         const tier = select(['FREE', 'VIP', 'OWNER', 'PRO'].map(t => [t, t]), u.tier);
         const daily = number(u.daily);
@@ -202,6 +219,7 @@
       }
     }
 
-    login();
+    if (sessionOwner || cloud.snapshot().adminUnlocked) request('dashboard');
+    else login();
   };
 })(window);

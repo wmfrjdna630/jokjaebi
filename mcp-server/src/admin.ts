@@ -1,7 +1,8 @@
 import { timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { configuration, policy, revokeDots, stale, status, unavailable } from "./access.ts";
-import { digest, randomToken } from "./auth.ts";
+import { bearerHash, digest, randomToken } from "./auth.ts";
+import { ownerEmail } from "./google.ts";
 import { json, Problem, readJson, type Env } from "./http.ts";
 
 const encode = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes));
@@ -38,12 +39,13 @@ async function dashboard(db: D1Database) {
   const { day, month } = windows(now);
   const { encrypted_key, ...config } = await configuration(db);
   const [users, counts, recent, audit] = await db.batch([
-    db.prepare(`SELECT p.*,
+    db.prepare(`SELECT p.*, g.email, g.display_name,
       (SELECT COUNT(*) FROM snapshots WHERE user_id=p.user_id) AS snapshots,
       EXISTS(SELECT 1 FROM oauth_tokens WHERE user_id=p.user_id AND consumed_by IS NULL AND expires_at>?) AS linked,
       (SELECT COUNT(*) FROM operations WHERE user_id=p.user_id AND kind='vision' AND created_at>=?) AS today,
       (SELECT COUNT(*) FROM operations WHERE user_id=p.user_id AND kind='vision' AND created_at>=?) AS this_month
-      FROM access_policy p ORDER BY ('pending' IN (p.vision,p.cloud,p.dots)) DESC, requested_at DESC`).bind(now, day, month),
+      FROM access_policy p LEFT JOIN google_identities g ON g.user_id=p.user_id
+      ORDER BY ('pending' IN (p.vision,p.cloud,p.dots)) DESC, requested_at DESC`).bind(now, day, month),
     db.prepare(`SELECT COUNT(*) AS this_month,COUNT(*) FILTER(WHERE created_at>=?) AS today
       FROM operations WHERE kind='vision' AND created_at>=?`).bind(day, month),
     db.prepare(`SELECT kind,result,COUNT(*) AS count,MAX(created_at) AS latest FROM operations
@@ -106,7 +108,10 @@ async function saveUser(db: D1Database, body: unknown) {
     Object.assign(p, { tier, daily, monthly });
   } else {
     if (!service || p.blocked || p[service] !== (action === "revoke" ? "approved" : "pending")) throw invalid();
-    if (service === "dots" && action === "approve" && p.cloud !== "approved") throw invalid();
+    if (service === "dots" && action === "approve") {
+      if (p.cloud === "denied") throw invalid();
+      p.cloud = "approved";
+    }
     p[service] = action === "approve" ? "approved" : action === "deny" ? "denied" : "none";
     if (service === "cloud" && p.cloud !== "approved") p.dots = "none";
   }
@@ -163,7 +168,13 @@ export async function admin(request: Request, env: Env, path: string) {
   const token = env.ADMIN_TOKEN;
   const actual = utf8.encode(request.headers.get("Authorization") ?? "");
   const expected = utf8.encode("Bearer " + token);
-  if (!token || token.length < 32 || actual.length !== expected.length || !timingSafeEqual(actual, expected)) {
+  const emergency = !!token && token.length >= 32 && actual.length === expected.length && timingSafeEqual(actual, expected);
+  const hash = !emergency && await bearerHash(request);
+  const googleOwner = hash && path !== "/api/admin/owner-device" && ownerEmail(env) && await env.DB.prepare(`
+    SELECT 1 FROM device_tokens d JOIN google_identities g ON g.google_sub=d.google_sub AND g.user_id=d.user_id
+    JOIN access_policy p ON p.user_id=d.user_id WHERE d.hash=? AND d.app_channel='admin'
+    AND p.tier='OWNER' AND p.blocked=0 AND g.email=?`).bind(hash, ownerEmail(env)).first();
+  if (!emergency && !googleOwner) {
     throw new Problem(401, "invalid_admin", "관리자 인증값을 확인해 주세요.");
   }
   if (path === "/api/admin/owner-device") return ownerDevice(env.DB, await readJson(request));

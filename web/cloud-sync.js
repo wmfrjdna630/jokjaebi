@@ -18,6 +18,7 @@
     let timer = null;
     let busy = false;
     let paused = false;
+    let googleCallbackPending = false;
 
     function syncEnabled() {
       return config.connected && (!config.managed ||
@@ -39,7 +40,10 @@
       } catch (error) {
         if (config !== before) return;
         remoteError = error.message;
-        if (error.code === 'invalid_device') remote = {};
+        if (error.code === 'invalid_device') {
+          remote = {};
+          config = { ...config, google: false, adminUnlocked: false };
+        }
         app.changed();
       } finally {
         refreshing = false;
@@ -203,6 +207,7 @@
       } finally {
         busy = false;
         if (meta.revision !== previousRevision || status !== previousStatus || (!previousSync && meta.lastSync)) app.changed();
+        exchangeGoogle();
       }
     }
 
@@ -221,14 +226,43 @@
       } finally {
         busy = false;
         app.changed();
+        exchangeGoogle();
       }
     }
+
+    function exchangeGoogle() {
+      if (!googleCallbackPending || busy) return;
+      googleCallbackPending = false;
+      action(async () => {
+        remote = await request('google-exchange');
+        config = JSON.parse(bridge.cloudSettings());
+        remoteError = '';
+        if (!remote.sameAccount) {
+          paused = false;
+          meta = freshState();
+        }
+        schedule(0);
+        app.notice('Google 계정으로 로그인했어요.');
+        if (config.adminUnlocked) app.openAdmin?.();
+      });
+    }
+
+    global.jokjebiGoogleReady = () => {
+      googleCallbackPending = true;
+      exchangeGoogle();
+    };
 
     return {
       init,
       record,
       schedule,
       refresh,
+      googleLogin: () => action(() => request('google-start')),
+      lockAdmin: () => {
+        bridge.cloudLockAdmin();
+        config = { ...config, adminUnlocked: false };
+        app.changed();
+      },
       admin: (name, body) => {
         if (!bridge.isAdminBuild?.() || !['dashboard', 'users', 'ai-config'].includes(name)) throw new Error('관리자 인증이 필요해요.');
         return request(name, body);
@@ -239,7 +273,7 @@
         remoteError = '';
         paused = false;
         meta = freshState();
-        config = { ...config, connected: true };
+        config = JSON.parse(bridge.cloudSettings());
         app.notice('관리자 계정으로 바로 연결했어요.');
         schedule(0);
       }),
@@ -264,14 +298,13 @@
         meta = freshState();
         schedule();
       }),
-      dotsCode: (show) => action(async () => show(await request('dots-code'))),
       revokeDots: () => action(async () => {
         await request('revoke-dots');
         app.notice('닷츠 연결을 해제했어요.');
       }),
       disconnect: () => action(async () => {
         await request('disconnect');
-        config = { ...config, connected: false };
+        config = { ...config, connected: false, google: false, adminUnlocked: false };
         remote = {};
         remoteError = '';
         meta = freshState();
