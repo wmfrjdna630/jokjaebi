@@ -16,33 +16,25 @@ $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 
 $html = [System.IO.File]::ReadAllText((Join-Path $webPath 'index.html'), $utf8NoBom)
 $css = [System.IO.File]::ReadAllText((Join-Path $webPath 'styles.css'), $utf8NoBom)
-$ledgerJs = [System.IO.File]::ReadAllText((Join-Path $webPath 'ledger.js'), $utf8NoBom)
-$filesJs = [System.IO.File]::ReadAllText((Join-Path $webPath 'files.js'), $utf8NoBom)
-$appJs = [System.IO.File]::ReadAllText((Join-Path $webPath 'app.js'), $utf8NoBom)
+$scriptNames = @('ledger.js', 'files.js', 'batch-import.js', 'sync-model.js', 'cloud-sync.js', 'app.js')
 
 $iconBytes = [System.IO.File]::ReadAllBytes((Join-Path $webPath 'ledger_icon.png'))
 $iconDataUri = 'data:image/png;base64,' + [Convert]::ToBase64String($iconBytes)
 
-$safeJs = {
-    param([string]$code)
-    return $code.Replace('</script>', '<\/script>')
-}
-
-$bundledJs = @(
-    (& $safeJs $ledgerJs),
-    (& $safeJs $filesJs),
-    (& $safeJs $appJs)
-) -join "`n"
+$bundledJs = ($scriptNames | ForEach-Object {
+    [System.IO.File]::ReadAllText((Join-Path $webPath $_), $utf8NoBom).Replace('</script>', '<\/script>')
+}) -join "`n"
+$scriptTags = $scriptNames | ForEach-Object { "  <script src=`"$_`"></script>" }
 
 $html = $html.Replace('href="ledger_icon.png"', ('href="' + $iconDataUri + '"'))
 $html = $html.Replace('src="ledger_icon.png"', ('src="' + $iconDataUri + '"'))
 $html = $html.Replace('<link rel="stylesheet" href="styles.css" />', "<style>`n$css`n</style>")
 $html = $html.Replace(
-    "  <script src=`"ledger.js`"></script>`r`n  <script src=`"files.js`"></script>`r`n  <script src=`"app.js`"></script>",
+    ($scriptTags -join "`r`n"),
     "  <script>`n$bundledJs`n  </script>"
 )
 $html = $html.Replace(
-    "  <script src=`"ledger.js`"></script>`n  <script src=`"files.js`"></script>`n  <script src=`"app.js`"></script>",
+    ($scriptTags -join "`n"),
     "  <script>`n$bundledJs`n  </script>"
 )
 

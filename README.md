@@ -10,13 +10,14 @@
 - `web/` 소스를 수정한 뒤 단일 파일을 다시 만들려면 PowerShell에서 `.\scripts\build-standalone-web.ps1`을 실행하면 됩니다.
 - 안드로이드 빌드를 실행하면 `app/build/outputs/web/족제비가계부.html`과 `dist/족제비가계부.html`이 자동으로 갱신됩니다.
 
-## Android APK (실사용 / 테스트용 분리) + Web 빌드
+## Android APK (실사용 / 관리자 / 테스트용 분리) + Web 빌드
 
-안드로이드 앱은 `prod`(실사용)와 `dev`(테스트용) 두 가지 Flavor로 분리되어 있어, **한 핸드폰에 두 앱을 동시에 설치**하고 저장소(`ledger.json`)와 고정비 알림을 완전히 독립적으로 사용할 수 있습니다.
+한 기기에 세 앱을 함께 설치할 수 있습니다. 가계부 저장소와 고정비 알림, 연동 계정은 패키지마다 독립적입니다. prod와 admin은 [중앙 서버 설정](mcp-server/README.md)을 마친 뒤 온라인 기능을 신청합니다. 단독 HTML은 로컬로 동작합니다.
 
 | 구분 | Flavor | 패키지 ID (`applicationId`) | 앱 이름 | 용도 |
 | --- | --- | --- | --- | --- |
 | **실사용** | `prod` | `com.jokjebi.calendarbudget` | `족제비 가계부` | 실제 데이터 기록 (`main` 브랜치 기준) |
+| **관리자** | `admin` | `com.jokjebi.calendarbudget.admin` | `족제비 가계부 관리자` | 개인 설치용 가계부와 승인함, AI 설정, 진단 |
 | **테스트용** | `dev` | `com.jokjebi.calendarbudget.dev` | `족제비 가계부 (테스트)` | 새 기능·버그 테스트 (`develop` 브랜치 기준, 남색 아이콘·상단 `TEST` 배지) |
 
 ### GitHub Actions에서 APK 자동 빌드 & 다운로드 (SDK 설치 불필요)
@@ -66,12 +67,16 @@
    # 실사용 APK 빌드 (main 브랜치)
    .\gradlew.bat :app:testProdDebugUnitTest :app:lintProdDebug :app:assembleProdDebug
 
+   # 개인 설치용 관리자 APK 빌드
+   .\gradlew.bat :app:testAdminDebugUnitTest :app:lintAdminDebug :app:assembleAdminDebug
+
    # 실사용 + 테스트용 동시 빌드
    .\gradlew.bat :app:clean :app:testProdDebugUnitTest :app:assembleProdDebug :app:assembleDevDebug
    ```
 
 4. 빌드가 끝나면 아래 경로에 결과물이 생성됩니다.
    - **실사용 Android APK**: `app/build/outputs/apk/prod/debug/족제비가계부_실사용_v<버전>.apk`
+   - 관리자 APK는 `app/build/outputs/apk/admin/debug/족제비가계부_관리자_v<버전>.apk`입니다. Actions에는 관리자 APK를 업로드하지 않습니다.
    - **테스트용 Android APK**: `app/build/outputs/apk/dev/debug/족제비가계부_테스트_v<버전>.apk`
    - **Play Store 출시용 AAB**: `.\gradlew.bat :app:bundleProdRelease` → `app/build/outputs/bundle/prodRelease/app-prod-release.aab`
    - **단일 Web 파일 (테스트용)**: `app/build/outputs/web/족제비가계부.html` (`dist/족제비가계부.html`)
