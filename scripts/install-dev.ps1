@@ -1,9 +1,11 @@
 param(
-    [ValidateSet('dev', 'prod')]
+    [ValidateSet('dev', 'admin', 'prod')]
     [string]$Flavor = 'dev',
     [string]$Pair = '',
     [string]$PairCode = '',
     [string]$Connect = '',
+    [string]$Serial = '',
+    [switch]$AllowEmulator,
     [switch]$Reinstall,
     [switch]$NoLaunch
 )
@@ -47,37 +49,60 @@ function Get-ConnectedSerials {
     return $list
 }
 
-$connectedDevices = @(Get-ConnectedSerials)
+function Get-CandidateSerials {
+    $all = @(Get-ConnectedSerials)
+    if (-not [string]::IsNullOrWhiteSpace($Serial)) {
+        return @($all | Where-Object { $_ -eq $Serial })
+    }
+    if ($AllowEmulator) {
+        return $all
+    }
+    return @($all | Where-Object { $_ -notlike 'emulator-*' })
+}
+
+$connectedDevices = @(Get-CandidateSerials)
 if ($connectedDevices.Count -eq 0) {
     # Give wireless mDNS discovery up to 8 seconds to auto-connect paired phones on the same Wi-Fi
     for ($i = 0; $i -lt 8 -and $connectedDevices.Count -eq 0; $i++) {
         Start-Sleep -Seconds 1
-        $connectedDevices = @(Get-ConnectedSerials)
+        $connectedDevices = @(Get-CandidateSerials)
     }
 }
 
 if ($connectedDevices.Count -eq 0) {
-    Write-Output "No authorized Android device connected."
+    $emulators = @(Get-ConnectedSerials | Where-Object { $_ -like 'emulator-*' })
+    Write-Output "No authorized physical Android device connected."
+    if ($emulators.Count -gt 0) {
+        Write-Output "Detected emulator(s) only: $($emulators -join ', ') (pass -AllowEmulator to target an emulator)."
+    }
     Write-Output ""
     Write-Output "Quick Wireless Debugging setup (Galaxy / Android 11+):"
     Write-Output "  1. Phone: Settings -> Developer options -> Wireless debugging (ON)"
     Write-Output "  2. If already paired on same Wi-Fi, turn Wireless debugging ON and re-run:"
-    Write-Output "       .\scripts\install-dev.ps1"
+    Write-Output "       .\scripts\install-dev.ps1 -Flavor $Flavor"
     Write-Output "  3. Or specify current IP:PORT from Wireless debugging screen:"
-    Write-Output "       .\scripts\install-dev.ps1 -Connect <IP:PORT>"
+    Write-Output "       .\scripts\install-dev.ps1 -Flavor $Flavor -Connect <IP:PORT>"
     exit 1
 }
 
 # Prefer mDNS TLS serial if both IP:PORT and mDNS entry point to the same phone
 $targetSerial = ($connectedDevices | Where-Object { $_ -like '*._adb-tls-connect._tcp' } | Select-Object -First 1)
 if (-not $targetSerial) {
+    $targetSerial = ($connectedDevices | Where-Object { $_ -notlike 'emulator-*' } | Select-Object -First 1)
+}
+if (-not $targetSerial) {
     $targetSerial = $connectedDevices[0]
 }
 Write-Output "Target device: $targetSerial"
 
-$assembleTask = if ($Flavor -eq 'prod') { ':app:assembleProdDebug' } else { ':app:assembleDevDebug' }
-$apkDir = if ($Flavor -eq 'prod') { Join-Path $rootDir 'app\build\outputs\apk\prod\debug' } else { Join-Path $rootDir 'app\build\outputs\apk\dev\debug' }
-$packageId = if ($Flavor -eq 'prod') { 'com.jokjebi.calendarbudget' } else { 'com.jokjebi.calendarbudget.dev' }
+$flavorConfig = @{
+    prod  = @{ Task = ':app:assembleProdDebug';  Dir = 'app\build\outputs\apk\prod\debug';  Package = 'com.jokjebi.calendarbudget' }
+    admin = @{ Task = ':app:assembleAdminDebug'; Dir = 'app\build\outputs\apk\admin\debug'; Package = 'com.jokjebi.calendarbudget.admin' }
+    dev   = @{ Task = ':app:assembleDevDebug';   Dir = 'app\build\outputs\apk\dev\debug';   Package = 'com.jokjebi.calendarbudget.dev' }
+}[$Flavor]
+$assembleTask = $flavorConfig.Task
+$apkDir = Join-Path $rootDir $flavorConfig.Dir
+$packageId = $flavorConfig.Package
 
 Write-Output "[3/4] Building APK ($assembleTask)..."
 Push-Location $rootDir
