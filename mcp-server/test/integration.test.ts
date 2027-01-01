@@ -501,7 +501,9 @@ test("managed accounts require consent, revoke OAuth, and enforce admin and visi
   assert.equal(failed.status, 502);
   assert.doesNotMatch(await failed.text(), /secret-example|402/);
   assert.equal((await post(vision, image, token)).status, 429);
-  assert.match(await (await post(dashboard, {}, owner)).text(), /"result":"402"/);
+  const failedDash = await (await post(dashboard, {}, owner)).text();
+  assert.match(failedDash, /"result":"402(:[A-Z]{3})?"/);
+  assert.doesNotMatch(failedDash, /secret-example/);
   const details = await post(config, { ...settings, version, total_daily: 10, total_monthly: 4 }, owner);
   const revised = (await details.json() as { config: { version: string } }).config.version;
   upstreamStatus = 204;

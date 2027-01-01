@@ -11,6 +11,9 @@
 	"observability": {
 		"enabled": false
 	},
+	"placement": {
+		"region": "gcp:asia-northeast1"
+	},
 	"vars": {
 		"PUBLIC_ORIGIN": "https://jokjebi-mcp.ehgns630.workers.dev"
 	},

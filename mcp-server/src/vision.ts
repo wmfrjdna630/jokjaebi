@@ -41,6 +41,38 @@ async function reserve(db: D1Database, p: Policy, c: Config) {
   return id;
 }
 
+async function upstreamErrorCode(request: Request, response: Response) {
+  const rawColo = (request as Request & { cf?: { colo?: unknown } }).cf?.colo;
+  const colo = typeof rawColo === "string" && /^[A-Z]{3}$/.test(rawColo) ? rawColo : "";
+  const tags: string[] = [];
+  try {
+    const parsed = JSON.parse(await bodyText(response, 32_000)) as {
+      error?: { status?: unknown; message?: unknown; details?: Array<{ reason?: unknown }> };
+    };
+    const err = parsed?.error;
+    if (typeof err?.status === "string" && /^[A-Z0-9_]{1,40}$/.test(err.status)) tags.push(err.status);
+    if (Array.isArray(err?.details)) {
+      for (const detail of err.details) {
+        if (typeof detail?.reason === "string" && /^[A-Z0-9_]{1,40}$/.test(detail.reason)) {
+          tags.push(detail.reason);
+          break;
+        }
+      }
+    }
+    if (typeof err?.message === "string") {
+      if (/location is not supported/i.test(err.message)) tags.push("LOCATION_UNSUPPORTED");
+      else if (/api key/i.test(err.message)) tags.push("API_KEY");
+      else if (/model/i.test(err.message)) tags.push("MODEL");
+      else if (/image|mime|base64|unable to process/i.test(err.message)) tags.push("IMAGE");
+      else if (/schema|json/i.test(err.message)) tags.push("SCHEMA");
+      else if (/quota|billing|limit/i.test(err.message)) tags.push("QUOTA");
+    }
+  } catch {
+    // Ignore non-JSON or oversized error bodies; never persist raw upstream text.
+  }
+  return [String(response.status), colo, ...new Set(tags)].filter(Boolean).join(":");
+}
+
 export async function analyze(request: Request, env: Env, p: Policy, c: Config) {
   requireAccess(p, c, "vision");
   const parsed = input.safeParse(await readJson(request, 12_000_000));
@@ -62,7 +94,7 @@ export async function analyze(request: Request, env: Env, p: Policy, c: Config) 
       }),
     });
     if (!response.ok) {
-      result = String(response.status);
+      result = await upstreamErrorCode(request, response);
       throw new Error();
     }
     result = "parse";
