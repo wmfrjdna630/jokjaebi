@@ -4112,6 +4112,7 @@ body.is-test-build .app-header {
     let timer = null;
     let busy = false;
     let paused = false;
+    let googleCallbackPending = false;
 
     function syncEnabled() {
       return config.connected && (!config.managed ||
@@ -4133,7 +4134,10 @@ body.is-test-build .app-header {
       } catch (error) {
         if (config !== before) return;
         remoteError = error.message;
-        if (error.code === 'invalid_device') remote = {};
+        if (error.code === 'invalid_device') {
+          remote = {};
+          config = { ...config, google: false, adminUnlocked: false };
+        }
         app.changed();
       } finally {
         refreshing = false;
@@ -4297,6 +4301,7 @@ body.is-test-build .app-header {
       } finally {
         busy = false;
         if (meta.revision !== previousRevision || status !== previousStatus || (!previousSync && meta.lastSync)) app.changed();
+        exchangeGoogle();
       }
     }
 
@@ -4315,14 +4320,43 @@ body.is-test-build .app-header {
       } finally {
         busy = false;
         app.changed();
+        exchangeGoogle();
       }
     }
+
+    function exchangeGoogle() {
+      if (!googleCallbackPending || busy) return;
+      googleCallbackPending = false;
+      action(async () => {
+        remote = await request('google-exchange');
+        config = JSON.parse(bridge.cloudSettings());
+        remoteError = '';
+        if (!remote.sameAccount) {
+          paused = false;
+          meta = freshState();
+        }
+        schedule(0);
+        app.notice('Google 계정으로 로그인했어요.');
+        if (config.adminUnlocked) app.openAdmin?.();
+      });
+    }
+
+    global.jokjebiGoogleReady = () => {
+      googleCallbackPending = true;
+      exchangeGoogle();
+    };
 
     return {
       init,
       record,
       schedule,
       refresh,
+      googleLogin: () => action(() => request('google-start')),
+      lockAdmin: () => {
+        bridge.cloudLockAdmin();
+        config = { ...config, adminUnlocked: false };
+        app.changed();
+      },
       admin: (name, body) => {
         if (!bridge.isAdminBuild?.() || !['dashboard', 'users', 'ai-config'].includes(name)) throw new Error('관리자 인증이 필요해요.');
         return request(name, body);
@@ -4333,7 +4367,7 @@ body.is-test-build .app-header {
         remoteError = '';
         paused = false;
         meta = freshState();
-        config = { ...config, connected: true };
+        config = JSON.parse(bridge.cloudSettings());
         app.notice('관리자 계정으로 바로 연결했어요.');
         schedule(0);
       }),
@@ -4358,14 +4392,13 @@ body.is-test-build .app-header {
         meta = freshState();
         schedule();
       }),
-      dotsCode: (show) => action(async () => show(await request('dots-code'))),
       revokeDots: () => action(async () => {
         await request('revoke-dots');
         app.notice('닷츠 연결을 해제했어요.');
       }),
       disconnect: () => action(async () => {
         await request('disconnect');
-        config = { ...config, connected: false };
+        config = { ...config, connected: false, google: false, adminUnlocked: false };
         remote = {};
         remoteError = '';
         meta = freshState();
@@ -4443,6 +4476,10 @@ body.is-test-build .app-header {
       }
     },
     notice: showToast,
+    openAdmin: () => {
+      if (global.jokjebiAdminGoogleSignedIn) global.jokjebiAdminGoogleSignedIn();
+      else openAdmin();
+    },
     changed: () => {
       render(captureScroll());
       batchDialog?.refresh();
@@ -5813,7 +5850,6 @@ body.is-test-build .app-header {
 
   const services = { vision: '사진 인식', cloud: '클라우드 동기화', dots: '닷츠 연동' };
   function openApplication(service, remote) {
-    const nickname = el('input', { className: 'field-input', maxlength: 25, value: remote.nickname || '', autocomplete: 'off' });
     const memo = el('input', { className: 'field-input', maxlength: 100, placeholder: '선택 사항' });
     const message = service === 'vision'
       ? '인식할 때 선택한 사진을 서버를 거쳐 Google Gemini로 전송해요. 사진 신청만으로는 가계부가 동기화되지 않아요.'
@@ -5821,73 +5857,32 @@ body.is-test-build .app-header {
         (service === 'dots' ? ' 클라우드도 함께 신청하며, ChatGPT 연결은 승인 후 별도 동의가 필요해요.' : '');
     openModal({
       title: services[service] + ' 신청', positive: '동의하고 신청',
-      bodyNodes: [el('p', { text: message }), batchField('별명', nickname), batchField('관리자에게 보낼 메모', memo),
-        el('div', { className: 'field-hint', text: '별명과 메모는 관리자에게 보여요. 계좌번호 등 개인정보는 적지 마세요.' })],
+      bodyNodes: [el('p', { text: message }), el('p', { text: [remote.name, remote.email].filter(Boolean).join(' · ') }),
+        batchField('관리자에게 보낼 메모', memo),
+        el('div', { className: 'field-hint', text: 'Google 이름, 이메일과 메모는 관리자에게 보여요. 계좌번호 등 개인정보는 적지 마세요.' })],
       onPositive: () => {
-        if (!nickname.value.trim()) throw new Error('별명을 입력해 주세요.');
-        cloud.apply(nickname.value.trim(), memo.value.trim(), service);
+        cloud.apply((remote.name || remote.nickname || remote.email || 'Google 사용자').slice(0, 25), memo.value.trim(), service);
       },
     });
   }
 
-  function openOwnerConnect() {
-    if (!isAdmin || !cloud) return;
-    const owner = el('input', { type: 'password', className: 'field-input', maxlength: 128, autocomplete: 'off', placeholder: '관리자 인증값' });
-    openModal({
-      title: '관리자 계정 즉시 연결',
-      positive: '연결',
-      bodyNodes: [
-        el('p', { text: '관리자 인증값으로 본인(OWNER) 계정을 신청 절차 없이 바로 활성화해요. 사진 인식·클라우드 동기화·닷츠 연동이 즉시 켜집니다.' }),
-        batchField('관리자 인증값', owner),
-      ],
-      onPositive: () => {
-        const token = owner.value.trim();
-        owner.value = '';
-        if (!token) throw new Error('관리자 인증값을 입력해 주세요.');
-        cloud.connectOwner(token);
-      },
-    });
-  }
-
-  function renderApplications(panel, { remote, connected, busy }) {
+  function renderApplications(panel, { remote, connected, google, adminUnlocked, busy }) {
     const labels = { none: '미신청', pending: '승인 대기 중', approved: '승인됨', denied: '거절됨' };
     const box = el('div', { className: 'settings-stack service-access' });
-    if (isAdmin) {
-      if (!connected) {
-        box.appendChild(el('p', { className: 'field-hint', text: '관리자 앱은 별도 신청 없이 관리자 인증만으로 본인 계정에 바로 연결해 사진 인식·동기화·닷츠를 테스트할 수 있어요.' }));
-        box.appendChild(el('div', { className: 'period-card-actions' }, [
-          el('button', { type: 'button', className: 'btn btn-primary btn-compact', text: '관리자 계정 즉시 연결', onClick: openOwnerConnect, disabled: busy }),
-        ]));
-      } else {
-        if (remote.id) box.appendChild(el('div', { className: 'muted-text', text: `${remote.nickname || '관리자'} (OWNER) · ${remote.id}` }));
-        for (const [key, label] of Object.entries(services)) {
-          const value = remote[key] || 'approved';
-          const status = key === 'vision' && value === 'approved' && !remote.visionReady ? '키 미등록 · 일시 중지' : (labels[value] || '승인됨');
-          box.appendChild(el('div', { className: 'setting-row' }, [
-            el('div', {}, [el('strong', { text: label }), el('div', { className: 'muted-text', text: status })]),
-          ]));
-        }
-        if (remote.dots === 'approved') {
-          box.appendChild(el('p', { className: 'field-hint', text: '닷츠는 연결 코드를 발급한 뒤 ChatGPT에서 연결을 승인해 주세요.' }));
-          box.appendChild(cloudButton('닷츠 세션 해제', () => openConfirmDialog('닷츠 세션 해제',
-            '모든 닷츠 연결을 끊을까요? 다시 연결하려면 새 코드를 발급하세요.', '해제', () => cloud.revokeDots()), busy));
-        }
-        box.appendChild(el('div', { className: 'period-card-actions' }, [
-          cloudButton('상태 새로고침', cloud.refresh, busy),
-          cloudButton('이 기기 연결 해제', () => openConfirmDialog('기기 연결 해제',
-            '이 기기의 관리자 연결 정보를 지울까요? 서버 기록은 유지되며 언제든 다시 즉시 연결할 수 있어요.',
-            '연결 해제', () => cloud.disconnect(), true), busy),
-        ]));
-      }
-      panel.appendChild(box);
-      return;
+    if (remote.id) box.appendChild(el('div', { className: 'muted-text',
+      text: [remote.name || remote.nickname || '기존 계정', remote.email || remote.id].join(' · ') }));
+    if ((!isAdmin && !google) || (isAdmin && !adminUnlocked)) {
+      const label = isAdmin ? '관리자 Google 로그인' : 'Google로 로그인';
+      if (!isAdmin) box.appendChild(el('p', { className: 'field-hint',
+        text: 'Google 계정으로 온라인 기능을 신청하고 새 기기에서 복구할 수 있어요. 클라우드가 승인되면 이 기기의 장부가 계정 장부와 병합돼요.' }));
+      box.appendChild(el('button', { type: 'button', className: 'btn btn-primary btn-compact', text: label,
+        onClick: cloud.googleLogin, disabled: busy }));
     }
-    if (remote.id) box.appendChild(el('div', { className: 'muted-text', text: `${remote.nickname || '기존 계정'} · ${remote.id}` }));
     if (remote.blocked) box.appendChild(el('strong', { text: '이 계정은 이용이 제한됐어요.' }));
-    else if (!connected || remote.id) {
+    else if (!isAdmin || remote.id) {
       for (const [key, label] of Object.entries(services)) {
         const value = remote[key] || 'none';
-        const canApply = value === 'none' || value === 'denied';
+        const canApply = !isAdmin && google && remote.id && (value === 'none' || value === 'denied');
         const status = key === 'vision' && value === 'approved' && !remote.visionReady ? '일시 중지' : labels[value];
         box.appendChild(el('div', { className: 'setting-row' }, [
           el('div', {}, [el('strong', { text: label }), el('div', { className: 'muted-text', text: status })]),
@@ -5896,16 +5891,20 @@ body.is-test-build .app-header {
         ]));
       }
     }
-    if (remote.dots === 'approved') {
-      box.appendChild(el('p', { className: 'field-hint', text: '닷츠는 연결 코드를 발급한 뒤 ChatGPT에서 연결을 승인해 주세요.' }));
+    if (!remote.blocked && remote.dots === 'approved') {
+      if (google) {
+        box.appendChild(el('p', { className: 'field-hint',
+          text: 'ChatGPT에 주소를 등록한 뒤 같은 Google 계정으로 계속하고 허용을 눌러 주세요.' }));
+        box.appendChild(cloudButton('ChatGPT 연결 주소 복사', copyDotsAddress, busy));
+      }
       box.appendChild(cloudButton('닷츠 세션 해제', () => openConfirmDialog('닷츠 세션 해제',
-        '모든 닷츠 연결을 끊을까요? 다시 연결하려면 새 코드를 발급하세요.', '해제', () => cloud.revokeDots()), busy));
+        '이 계정의 모든 ChatGPT 연결을 끊을까요?', '해제', cloud.revokeDots), busy));
     }
     box.appendChild(el('div', { className: 'period-card-actions' }, [
       cloudButton('상태 새로고침', cloud.refresh, busy),
       connected && cloudButton('이 기기 연결 해제', () => openConfirmDialog('기기 연결 해제',
-        '사진·동기화 신청과 연결 정보를 이 기기에서 지워요. 다시 신청하면 새 계정이 생겨요. 서버 기록과 기존 닷츠 세션은 유지돼요.',
-        '연결 해제', () => cloud.disconnect(), true), busy),
+        '이 기기에서 클라우드 연결을 해제할까요? Google로 다시 로그인하면 서버 기록을 불러올 수 있어요.',
+        '연결 해제', cloud.disconnect, true), busy),
     ]));
     panel.appendChild(box);
   }
@@ -5942,7 +5941,6 @@ body.is-test-build .app-header {
       el('div', { className: 'muted-text', text: `최근 동기화 · ${syncTime}` }),
       el('div', { className: 'period-card-actions' }, [
         cloudButton('지금 동기화', () => cloud.schedule(0), config.busy || Boolean(state.loadError)),
-        (!managed || config.remote.dots === 'approved') && cloudButton('닷츠 연결 코드 발급', () => cloud.dotsCode(showDotsCode), config.busy),
       ]),
       !managed && el('div', { className: 'period-card-actions' }, [
         cloudButton('닷츠 권한 해제', () => openConfirmDialog('닷츠 권한 해제',
@@ -5970,36 +5968,16 @@ body.is-test-build .app-header {
     return panel;
   }
 
-  function showDotsCode({ code, expiresAt }) {
-    const input = el('input', { value: code, readonly: 'readonly', 'aria-label': '닷츠 연결 코드' });
+  async function copyDotsAddress() {
     const endpoint = `${cloud.snapshot().url}/mcp`;
-    openModal({
-      title: '닷츠 연결 코드',
-      bodyNodes: [
-        el('p', { text: 'ChatGPT에서 사용자 지정 MCP를 추가하고 OAuth 화면에 아래 코드를 입력해 주세요.' }),
-        managed ? cloudButton('ChatGPT 연결 주소 복사', async () => {
-          try {
-            await navigator.clipboard.writeText(endpoint);
-            showToast('ChatGPT에 입력할 주소를 복사했어요.');
-          } catch (_) {
-            showToast('연결 주소를 복사하지 못했어요.');
-          }
-        }) : el('div', { className: 'muted-text', text: endpoint }),
-        input,
-        el('div', { className: 'muted-text', text: `${new Date(expiresAt).toLocaleTimeString('ko-KR')}까지 1회 사용할 수 있어요.` }),
-      ],
-      positive: '코드 복사',
-      negative: '닫기',
-      keepOpenOnPositive: true,
-      onPositive: async () => {
-        try {
-          await navigator.clipboard.writeText(code);
-          showToast('코드를 복사했어요.');
-        } catch (_) {
-          input.select();
-        }
-      },
-    });
+    try {
+      await navigator.clipboard.writeText(endpoint);
+      showToast('ChatGPT에 등록할 주소를 복사했어요.');
+    } catch (_) {
+      const input = el('input', { value: endpoint, readonly: 'readonly', 'aria-label': 'ChatGPT 연결 주소' });
+      openModal({ title: 'ChatGPT 연결 주소', bodyNodes: [input], negative: '닫기' });
+      input.select();
+    }
   }
 
   function detectionPermissionRow(title, granted, openSettings) {
@@ -7977,6 +7955,9 @@ body.is-test-build .app-header {
   if (cloud) setInterval(() => {
     if (!document.hidden) refreshServices();
   }, 60000);
+  if (cloud) setInterval(() => {
+    if (!document.hidden && navigator.onLine && cloud.snapshot().syncEnabled) cloud.schedule(0);
+  }, 10000);
   global.jokjebiCloudResume = refreshServices;
 
   // Boot

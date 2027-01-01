@@ -40,6 +40,7 @@ import java.io.OutputStream
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicReference
 
 private const val SAVE_FILE = 1
 private const val OPEN_BACKUP = 2
@@ -64,6 +65,7 @@ class MainActivity : Activity() {
     private var exporting = false
     private var awaitingDestination = false
     private var webReady = false
+    private val pendingGoogleCallback = AtomicReference<Uri?>()
     private var pendingDetectedId: String? = null
     private var batchImages = emptyList<BatchImage>()
     private var nextBatchImageId = 0
@@ -123,6 +125,7 @@ class MainActivity : Activity() {
                 override fun onPageFinished(view: WebView, url: String) {
                     if (url != APP_URL || view !== webView) return
                     webReady = true
+                    deliverGoogleCallback()
                     refreshAutoDetect()
                     deliverDetectedDraft()
                     deliverBatchImages()
@@ -167,11 +170,13 @@ class MainActivity : Activity() {
         }
 
         webView.loadUrl(APP_URL)
+        readGoogleCallback(intent)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        readGoogleCallback(intent)
         readDetectedIntent(intent)
         deliverDetectedDraft()
         readBatchShare(intent)
@@ -190,8 +195,23 @@ class MainActivity : Activity() {
 
     override fun onStop() {
         DetectedEntryStore.preferences(this).unregisterOnSharedPreferenceChangeListener(detectionListener)
-        if (BuildConfig.IS_ADMIN_APP && webReady) webView.evaluateJavascript("window.jokjebiLockAdmin?.()", null)
         super.onStop()
+    }
+
+    private fun readGoogleCallback(intent: Intent) {
+        if (intent.action != Intent.ACTION_VIEW) return
+        val uri = intent.data ?: return
+        if (uri.scheme != "jokjebi-${BuildConfig.FLAVOR}" || uri.encodedAuthority != "auth" ||
+            !uri.path.isNullOrEmpty() || uri.fragment != null) return
+        intent.data = null
+        pendingGoogleCallback.set(uri)
+        deliverGoogleCallback()
+    }
+
+    private fun deliverGoogleCallback() {
+        if (webReady && pendingGoogleCallback.get() != null) {
+            webView.evaluateJavascript("window.jokjebiGoogleReady?.()", null)
+        }
     }
 
     private fun readDetectedIntent(intent: Intent) {
@@ -419,11 +439,28 @@ class MainActivity : Activity() {
         fun cloudSaveState(value: String): Boolean = cloud.saveState(value)
 
         @JavascriptInterface
+        fun cloudLockAdmin() = cloud.lockAdmin()
+
+        @JavascriptInterface
         fun cloudRequest(id: Int, action: String, body: String) {
             cloudIo.execute {
-                val result = cloud.perform(action, body).toString()
+                val result = when (action) {
+                    "google-start" -> cloud.beginGoogleLogin()
+                    "google-exchange" -> pendingGoogleCallback.getAndSet(null)?.let(cloud::finishGoogleLogin)
+                        ?: JSONObject().put("error", "google_cancelled").put("message", "진행 중인 Google 로그인이 없어요.")
+                    else -> cloud.perform(action, body)
+                }
                 runOnUiThread {
-                    if (webReady) webView.evaluateJavascript("window.jokjebiCloudResponse?.($id, ${JSONObject.quote(result)})", null)
+                    if (isDestroyed) return@runOnUiThread
+                    if (action == "google-start" && !result.has("error")) {
+                        val url = result.remove("url") as String
+                        try {
+                            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                        } catch (_: ActivityNotFoundException) {
+                            result.put("error", "browser_missing").put("message", "Google 로그인에 사용할 브라우저가 필요해요.")
+                        }
+                    }
+                    if (webReady) webView.evaluateJavascript("window.jokjebiCloudResponse?.($id, ${JSONObject.quote(result.toString())})", null)
                 }
             }
         }
