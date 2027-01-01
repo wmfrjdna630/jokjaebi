@@ -1,7 +1,7 @@
 (function (global) {
   'use strict';
 
-  const services = { cloud: '클라우드', dots: '닷츠', vision: '사진 인식' };
+  const services = { vision: '사진 인식', dots: 'GPT 연동' };
   const channels = { prod: '실사용', dev: '테스트', admin: '관리자' };
   const states = { approved: '승인됨', pending: '대기', denied: '거절됨', none: '미신청' };
   const events = { approve: '승인', deny: '거절', revoke: '해제', block: '계정 차단', unblock: '차단 해제',
@@ -145,26 +145,34 @@
         const change = action => save(action, { service: key });
         box.appendChild(row(hint(`${title} · ${states[state]}`),
           state === 'pending' && actions(
-            button('승인', () => change('approve'), 'btn-primary', key === 'dots' && u.cloud === 'denied'),
+            button('승인', () => change('approve'), 'btn-primary'),
             button('거절', () => change('deny'))),
-          state === 'approved' && button('해제', () => openConfirmDialog(title + ' 해제',
-            label + (key === 'cloud' ? '의 동기화와 닷츠 연결을 함께 해제할까요?' : '의 권한을 해제할까요?'),
+          state === 'approved' && button('해제', () => openConfirmDialog(key === 'dots' ? 'GPT 연결 해제' : title + ' 해제',
+            label + (key === 'dots' ? '의 GPT 권한과 연결을 해제할까요?' : '의 사진 인식 권한을 해제할까요?'),
             '해제', () => { change('revoke'); }, true))));
       }
-      if (u.dots === 'pending' && ['pending', 'none'].includes(u.cloud)) box.appendChild(hint('닷츠를 승인하면 클라우드도 함께 승인돼요.'));
       if (tab === '사용자') {
         const tier = select(['FREE', 'VIP', 'OWNER', 'PRO'].map(t => [t, t]), u.tier);
         const daily = number(u.daily);
         const monthly = number(u.monthly);
         box.append(
-          hint(`동기화 ${time(u.last_sync)} · 스냅샷 ${u.snapshots}개 · 닷츠 ${u.linked ? '연결됨' : '미연결'}`),
+          el('details', {}, [
+            el('summary', { text: '운영 상세' }),
+            hint(`최근 동기화 ${time(u.last_sync)} · 스냅샷 ${u.snapshots}개 · GPT ${u.linked ? '연결됨' : '미연결'}`),
+            u.dots !== 'pending' && u.dots !== 'approved' && row(hint(`기존 동기화 권한 · ${states[u.cloud]}`),
+              u.cloud === 'pending' && actions(
+                button('승인', () => save('approve', { service: 'cloud' })),
+                button('거절', () => save('deny', { service: 'cloud' }))),
+              u.cloud === 'approved' && button('해제', () => openConfirmDialog('기존 동기화 권한 해제',
+                label + '의 동기화 권한을 해제할까요?', '해제', () => save('revoke', { service: 'cloud' }), true))),
+          ]),
           hint(`오늘 ${u.today}회 · 이번 달 ${u.this_month}회 · 빈칸은 기본 한도`),
           field('등급', tier), row(field('일 한도', daily), field('월 한도', monthly)),
           actions(button('등급·한도 저장', () => {
             try { save('limits', { tier: tier.value, daily: read(daily, true), monthly: read(monthly, true) }); }
             catch (error) { showToast(error.message); }
           }), button(u.blocked ? '차단 해제' : '계정 차단', () => openConfirmDialog('계정 상태 변경',
-            label + (u.blocked ? '의 재신청을 허용할까요?' : '의 모든 권한과 닷츠 세션을 해제하고 차단할까요?'),
+            label + (u.blocked ? '의 재신청을 허용할까요?' : '의 모든 권한과 GPT 연결을 해제하고 차단할까요?'),
             '확인', () => { save(u.blocked ? 'unblock' : 'block'); }, !u.blocked), u.blocked ? '' : 'btn-danger')));
       }
       return box;
@@ -214,7 +222,7 @@
       content.appendChild(heading('최근 운영 변경 20건'));
       for (const item of data.audit) {
         const [action, service] = item.result.split('_');
-        const label = events[item.result] || `${services[service]} ${events[action]}`;
+        const label = events[item.result] || `${services[service] || '기존 동기화'} ${events[action]}`;
         content.appendChild(hint(`${time(item.created_at)} · ${item.user_id?.slice(0, 8) || '전체'} · ${label}`));
       }
     }

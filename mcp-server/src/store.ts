@@ -204,7 +204,7 @@ export class Store {
         WHERE user_id = ? AND source = 'mcp' AND reverted_at IS NULL AND revision <= ?
           AND (? IS NULL OR revision = ?) ORDER BY revision DESC LIMIT 1`)
         .bind(this.user, base, target ?? null, target ?? null).first<{ revision: number }>();
-      if (!latest) throw new Problem(409, "no_snapshot", "되돌릴 수 있는 닷츠 변경이 없어요.");
+      if (!latest) throw new Problem(409, "no_snapshot", "되돌릴 수 있는 GPT 변경이 없어요.");
       const revision = latest.revision;
       const snapshot = await this.db.prepare(`SELECT key, previous_value, previous_deleted FROM snapshots
         WHERE user_id = ? AND revision = ?`).bind(this.user, revision)

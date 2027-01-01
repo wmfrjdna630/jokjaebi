@@ -108,11 +108,9 @@ async function saveUser(db: D1Database, body: unknown) {
     Object.assign(p, { tier, daily, monthly });
   } else {
     if (!service || p.blocked || p[service] !== (action === "revoke" ? "approved" : "pending")) throw invalid();
-    if (service === "dots" && action === "approve") {
-      if (p.cloud === "denied") throw invalid();
-      p.cloud = "approved";
-    }
-    p[service] = action === "approve" ? "approved" : action === "deny" ? "denied" : "none";
+    const nextState = action === "approve" ? "approved" : action === "deny" ? "denied" : "none";
+    p[service] = nextState;
+    if (service === "dots" && (action !== "deny" || p.cloud === "pending")) p.cloud = nextState;
     if (service === "cloud" && p.cloud !== "approved") p.dots = "none";
   }
   const next = crypto.randomUUID();
@@ -137,16 +135,17 @@ async function ownerDevice(db: D1Database, body: unknown) {
   const token = randomToken();
   const tokenHash = await digest(token);
   const existing = await db.prepare(
-    "SELECT user_id, nickname FROM access_policy WHERE tier='OWNER' ORDER BY COALESCE(requested_at, 0) ASC LIMIT 1"
+    `SELECT p.user_id,p.nickname FROM access_policy p LEFT JOIN google_identities g ON g.user_id=p.user_id
+    WHERE p.app_channel='admin' AND p.tier='OWNER' ORDER BY (g.user_id IS NOT NULL) DESC,COALESCE(p.requested_at,0),p.user_id LIMIT 1`
   ).first<{ user_id: string; nickname: string }>();
   const user = existing?.user_id ?? crypto.randomUUID();
   const nickname = parsed.data.nickname || existing?.nickname || "관리자";
   const version = crypto.randomUUID();
   if (existing) {
     await db.batch([
-      db.prepare(`UPDATE access_policy SET nickname=?,app_channel='admin',blocked=0,vision='approved',cloud='approved',dots='approved',version=?
+      db.prepare(`UPDATE access_policy SET nickname=?,blocked=0,vision='approved',cloud='approved',dots='approved',version=?
         WHERE user_id=?`).bind(nickname, version, user),
-      db.prepare("INSERT INTO device_tokens(hash,user_id,created_at) VALUES (?,?,?)").bind(tokenHash, user, now),
+      db.prepare("INSERT INTO device_tokens(hash,user_id,created_at,app_channel) VALUES (?,?,?,'admin')").bind(tokenHash, user, now),
       db.prepare("INSERT INTO operations(id,user_id,created_at,kind,result) VALUES (?,?,?,'admin','owner_device')")
         .bind(crypto.randomUUID(), user, now),
     ]);
@@ -156,7 +155,7 @@ async function ownerDevice(db: D1Database, body: unknown) {
       db.prepare("INSERT INTO ledgers(user_id) VALUES (?)").bind(user),
       db.prepare(`INSERT INTO access_policy(user_id,nickname,memo,app_channel,requested_at,tier,blocked,vision,cloud,dots,version)
         VALUES (?,?,'','admin',?,'OWNER',0,'approved','approved','approved',?)`).bind(user, nickname, now, version),
-      db.prepare("INSERT INTO device_tokens(hash,user_id,created_at) VALUES (?,?,?)").bind(tokenHash, user, now),
+      db.prepare("INSERT INTO device_tokens(hash,user_id,created_at,app_channel) VALUES (?,?,?,'admin')").bind(tokenHash, user, now),
       db.prepare("INSERT INTO operations(id,user_id,created_at,kind,result) VALUES (?,?,?,'admin','owner_device')")
         .bind(crypto.randomUUID(), user, now),
     ]);
@@ -171,8 +170,9 @@ export async function admin(request: Request, env: Env, path: string) {
   const emergency = !!token && token.length >= 32 && actual.length === expected.length && timingSafeEqual(actual, expected);
   const hash = !emergency && await bearerHash(request);
   const googleOwner = hash && path !== "/api/admin/owner-device" && ownerEmail(env) && await env.DB.prepare(`
-    SELECT 1 FROM device_tokens d JOIN google_identities g ON g.google_sub=d.google_sub AND g.user_id=d.user_id
-    JOIN access_policy p ON p.user_id=d.user_id WHERE d.hash=? AND d.app_channel='admin'
+    SELECT 1 FROM device_tokens d JOIN google_identities g
+    ON g.google_sub=d.google_sub AND g.app_channel=d.app_channel AND g.user_id=d.user_id
+    JOIN access_policy p ON p.user_id=d.user_id AND p.app_channel=d.app_channel WHERE d.hash=? AND d.app_channel='admin'
     AND p.tier='OWNER' AND p.blocked=0 AND g.email=?`).bind(hash, ownerEmail(env)).first();
   if (!emergency && !googleOwner) {
     throw new Problem(401, "invalid_admin", "관리자 인증값을 확인해 주세요.");

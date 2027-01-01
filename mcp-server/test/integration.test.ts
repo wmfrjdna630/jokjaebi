@@ -9,6 +9,7 @@ import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import { windows } from "../src/admin.ts";
 import { digest, randomToken } from "../src/auth.ts";
 import { L, model, type Entry } from "../src/model.ts";
+import { pushSchema, Store } from "../src/store.ts";
 
 let upstreamStatus = 200;
 let calls = 0;
@@ -18,6 +19,8 @@ const origin = "http://localhost";
 const resource = `${origin}/mcp`;
 const redirect = "http://localhost:43210/callback";
 const ownerEmail = "owner@gmail.com";
+const shared = { id: crypto.randomUUID(), admin: randomToken(), prod: randomToken(), untagged: randomToken(),
+  dots: randomToken(), code: randomToken() };
 const googleCodes = new Map<string, { sub: string; challenge: string; verified: boolean }>();
 let worker: Miniflare;
 let db: Awaited<ReturnType<Miniflare["getD1Database"]>>;
@@ -66,12 +69,40 @@ before(async () => {
   }));
   db = await worker.getD1Database("DB");
   for (const file of ["0001_ledger.sql", "0002_oauth.sql", "0003_operations.sql", "0004_google_auth.sql"]) {
-    const sql = await readFile(new URL(`../migrations/${file}`, import.meta.url), "utf8");
-    await db.batch(sql.split(";").map((value) => value.trim()).filter(Boolean).map((value) => db.prepare(value)));
+    await migrate(file);
   }
+  const now = Date.now();
+  await db.batch([
+    db.prepare("INSERT INTO users VALUES (?,?)").bind(shared.id, now),
+    db.prepare("INSERT INTO ledgers(user_id) VALUES (?)").bind(shared.id),
+    db.prepare(`INSERT INTO access_policy(user_id,app_channel,tier,vision,cloud,dots)
+      VALUES (?,'admin','OWNER','approved','approved','approved')`).bind(shared.id),
+    db.prepare("INSERT INTO google_identities VALUES ('owner',?,?,'Owner',?)").bind(shared.id, ownerEmail, now),
+    db.prepare("INSERT INTO device_tokens VALUES (?,?,?,'owner','admin')").bind(await digest(shared.admin), shared.id, now),
+    db.prepare("INSERT INTO device_tokens VALUES (?,?,?,'owner','prod')").bind(await digest(shared.prod), shared.id, now),
+    db.prepare("INSERT INTO device_tokens(hash,user_id,created_at) VALUES (?,?,?)").bind(await digest(shared.untagged), shared.id, now),
+    db.prepare("INSERT INTO oauth_clients VALUES ('old-client',?)").bind("http://localhost/old-callback"),
+    db.prepare("INSERT INTO oauth_tokens VALUES (?,?, 'old-client',?, 'access','family',?,NULL)")
+      .bind(await digest(shared.dots), shared.id, resource, now + 60_000),
+    db.prepare("INSERT INTO oauth_codes VALUES (?,?, 'old-client',?, 'challenge',?,NULL)")
+      .bind(await digest(shared.code), shared.id, resource, now + 60_000),
+  ]);
+  const blank = L.createEmptyLedger();
+  const legacy = L.startPeriod(blank, "2027-01", "기존 관리자 관리 월", "2027-01-01", 0, "2027-01-01", "2027-01-30");
+  await new Store(db, shared.id).push(pushSchema.parse({ id: crypto.randomUUID(), baseRevision: 0, changes: ledgerChanges(blank, legacy) }));
+  await migrate("0005_channel_isolation.sql");
 });
 
 after(async () => worker?.dispose());
+
+async function migrate(file: string) {
+  const sql = await readFile(new URL(`../migrations/${file}`, import.meta.url), "utf8");
+  await db.batch(sql.split(";").map(value => value.trim()).filter(Boolean).map(value => db.prepare(value)));
+}
+
+function ledgerChanges(before: ReturnType<typeof L.createEmptyLedger>, after: ReturnType<typeof L.createEmptyLedger>) {
+  return model.diff(model.flatten(before), model.flatten(after)).map(change => ({ ...change, updatedAt: Date.now() }));
+}
 
 function send(path: string, options?: Parameters<Miniflare["dispatchFetch"]>[1]) {
   return worker.dispatchFetch(origin + path, options);
@@ -176,6 +207,10 @@ async function authorize(deviceToken: string) {
   const sub = `user-${crypto.randomUUID()}`;
   const linked = (await appGoogle(sub, "prod", deviceToken))!;
   assert.equal(linked.status, 200);
+  return authorizeGoogle(sub);
+}
+
+async function authorizeGoogle(sub: string) {
   const { consent, client_id, verifier } = await startDots(sub);
   assert.equal(consent.status, 200);
   assert.equal(consent.headers.get("Referrer-Policy"), "same-origin");
@@ -234,6 +269,19 @@ async function pull(token: string, since: number) {
   assert.equal(response.status, 200);
   return await response.json() as { revision: number; changes: Parameters<typeof model.apply>[1]; history: { revision: number; revertedAt: number | null }[] };
 }
+
+test("channel migration keeps the old admin ledger and expires its shared credentials", async () => {
+  const { changes, revision } = await pull(shared.admin, 0);
+  assert.equal(revision, 1);
+  assert.match(JSON.stringify(changes), /기존 관리자 관리 월/);
+  assert.equal((await post("/api/admin/dashboard", {}, shared.admin)).status, 200);
+  assert.equal((await post("/api/status", {}, shared.prod)).status, 401);
+  assert.equal((await post("/api/status", {}, shared.untagged)).status, 401);
+  assert.equal((await post("/mcp", {}, shared.dots)).status, 401);
+  assert.equal(await db.prepare("SELECT COUNT(*) AS count FROM oauth_tokens WHERE user_id=?").bind(shared.id).first("count"), 0);
+  assert.equal(await db.prepare("SELECT COUNT(*) AS count FROM oauth_codes WHERE user_id=?").bind(shared.id).first("count"), 0);
+  assert.equal((await startDots("owner")).consent.status, 403);
+});
 
 test("OAuth discovery, rotation, device/MCP boundaries, separate accounts", async () => {
   const denied = await post("/mcp", {});
@@ -468,13 +516,34 @@ test("managed accounts require consent, revoke OAuth, and enforce admin and visi
   const pilot = await post(config, { ...settings, version: revised, pilot: 1 }, owner);
   const pilotVersion = (await pilot.json() as { config: { version: string } }).config.version;
   assert.equal((await post(vision, image, token)).status, 503);
-  assert.equal((await post("/api/apply", { ...apply, service: "dots" }, token)).status, 200);
-  assert.equal((await startDots("unapproved")).consent.status, 403);
+  const requestGpt = () => post("/api/apply", { ...apply, service: "dots" }, token);
+  const serviceStates = async () => {
+    const { cloud, dots } = await (await post("/api/status", {}, token)).json() as { cloud: string; dots: string };
+    return [cloud, dots];
+  };
+  assert.equal((await requestGpt()).status, 200);
+  assert.deepEqual(await serviceStates(), ["pending", "pending"]);
+  const unapproved = (await startDots("unapproved")).consent;
+  assert.equal(unapproved.status, 403);
+  assert.match(await unapproved.text(), /GPT 연결을 확인해 주세요/);
+  assert.equal((await change("deny", "dots")).status, 200);
+  assert.deepEqual(await serviceStates(), ["denied", "denied"]);
+  assert.equal((await requestGpt()).status, 200);
   assert.equal((await change("approve", "dots")).status, 200);
+  assert.deepEqual(await serviceStates(), ["approved", "approved"]);
   assert.equal((await sync()).status, 200);
-  const tokens = await authorize(token);
-  assert.equal((await change("revoke", "cloud")).status, 200);
+  const gptAccount = `user-${crypto.randomUUID()}`;
+  assert.equal((await appGoogle(gptAccount, "prod", token))!.status, 200);
+  const tokens = await authorizeGoogle(gptAccount);
+  assert.equal((await change("revoke", "dots")).status, 200);
+  assert.deepEqual(await serviceStates(), ["none", "none"]);
   assert.equal((await post("/mcp", {}, tokens.access_token)).status, 401);
+  assert.equal((await sync()).status, 403);
+  assert.equal((await requestGpt()).status, 200);
+  assert.equal((await change("approve", "dots")).status, 200);
+  const legacyTokens = await authorizeGoogle(gptAccount);
+  assert.equal((await change("revoke", "cloud")).status, 200);
+  assert.equal((await post("/mcp", {}, legacyTokens.access_token)).status, 401);
   assert.equal((await sync()).status, 403);
   assert.equal((await change("block")).status, 200);
   assert.equal((await post("/api/apply", apply, token)).status, 403);
@@ -584,8 +653,8 @@ test("Google app login keeps the old ledger, restores it on another device, and 
   const pushed = await post("/api/sync/push", { id: crypto.randomUUID(), baseRevision: 0,
     changes: model.diff(model.flatten(blank), model.flatten(ledger)).map(change => ({ ...change, updatedAt: Date.now() })) }, legacy);
   assert.equal(pushed.status, 200);
-  await appGoogle("unverified", "dev", legacy, false, false);
-  const linked = (await appGoogle("legacy", "dev", legacy, true))!;
+  await appGoogle("unverified", "prod", legacy, false, false);
+  const linked = (await appGoogle("legacy", "prod", legacy, true))!;
   assert.equal(linked.status, 200);
   const first = await linked.json() as { id: string; email: string; sameAccount: boolean; token: string };
   assert.equal(first.id, before.id);
@@ -596,22 +665,77 @@ test("Google app login keeps the old ledger, restores it on another device, and 
   assert.equal(restored.sameAccount, false);
   assert.notEqual(restored.token, first.token);
   assert.deepEqual(await pull(restored.token, 0), await pull(legacy, 0));
-  assert.equal((await appGoogle("other-account", "dev", first.token))!.status, 409);
+  assert.equal((await appGoogle("other-account", "prod", first.token))!.status, 409);
 });
 
-test("Google OWNER inherits the existing account and can operate only from an admin sign-in", async () => {
-  const old = await (await post("/api/admin/owner-device", {}, owner)).json() as { id: string; token: string };
+test("one Google account keeps three separate ledgers and ChatGPT can read only prod", async () => {
+  type Login = { id: string; appChannel: string; tier: string; vision: string; cloud: string; dots: string;
+    sameAccount: boolean; token: string };
   const dashboard = "/api/admin/dashboard";
   assert.equal((await appGoogle("ordinary", "admin"))!.status, 403);
-  const prod = await (await appGoogle("owner"))!.json() as { id: string; cloud: string; token: string };
-  assert.equal(prod.id, old.id);
+  const admin = await (await appGoogle("owner", "admin", shared.admin))!.json() as Login;
+  const dev = await (await appGoogle("owner", "dev", admin.token))!.json() as Login;
+  assert.equal(admin.sameAccount, true);
+  assert.equal(dev.sameAccount, false);
+  assert.equal(admin.tier, "OWNER");
+  assert.equal(dev.tier, "FREE");
+  assert.equal((await post("/api/sync/pull", { since: 0 }, dev.token)).status, 403);
+  const apply = { nickname: "테스터", memo: "채널 확인", service: "dots" };
+  assert.equal((await post("/api/apply", { ...apply, channel: "prod" }, dev.token)).status, 403);
+  const app = await (await post("/api/apply", { ...apply, channel: "dev" }, dev.token)).json() as { appChannel: string; dots: string };
+  assert.equal(app.appChannel, "dev");
+  assert.equal(app.dots, "pending");
+  const { users } = await (await post(dashboard, {}, admin.token)).json() as {
+    users: { user_id: string; app_channel: string; version: string }[];
+  };
+  const devPolicy = users.find(user => user.user_id.startsWith(dev.id))!;
+  assert.equal(devPolicy.app_channel, "dev");
+  assert.equal((await post("/api/admin/users", { user: devPolicy.user_id, version: devPolicy.version,
+    action: "approve", service: "dots" }, admin.token)).status, 200);
+  assert.equal((await startDots("owner")).consent.status, 403);
+
+  const prod = await (await appGoogle("owner", "prod", shared.prod))!.json() as Login;
+  assert.deepEqual([prod.appChannel, dev.appChannel, admin.appChannel], ["prod", "dev", "admin"]);
+  assert.equal(new Set([prod.id, dev.id, admin.id]).size, 3);
+  assert.equal(admin.id, shared.id.slice(0, 8));
+  assert.equal(prod.sameAccount, false);
   assert.equal(prod.cloud, "approved");
+  assert.equal(prod.vision, "approved");
+  assert.equal(prod.dots, "approved");
+  assert.equal((await pull(prod.token, 0)).revision, 0);
+  assert.equal((await pull(dev.token, 0)).revision, 0);
+  assert.equal((await pull(admin.token, 0)).revision, 1);
+  assert.equal((await (await appGoogle("owner", "prod", admin.token))!.json() as Login).id, prod.id);
   assert.equal((await post(dashboard, {}, prod.token)).status, 401);
-  const admin = await (await appGoogle("owner", "admin", old.token))!.json() as typeof prod;
-  assert.equal(admin.id, old.id);
-  assert.equal((await post(dashboard, {}, old.token)).status, 401);
-  assert.equal((await post(dashboard, {}, admin.token)).status, 200);
+  assert.equal((await post(dashboard, {}, dev.token)).status, 401);
   assert.equal((await post("/api/admin/owner-device", {}, admin.token)).status, 401);
+  const emergency = await (await post("/api/admin/owner-device", {}, owner)).json() as Login;
+  assert.equal(emergency.id, admin.id);
+  assert.equal((await post(dashboard, {}, emergency.token)).status, 401);
+
+  const blank = L.createEmptyLedger();
+  const prodLedger = L.startPeriod(blank, "2027-01", "실사용 관리 월", "2026-12-24", 10000, "2026-12-24", "2027-01-22");
+  const devLedger = L.startPeriod(blank, "2027-01", "테스트 관리 월", "2027-01-01", 0, "2027-01-01", "2027-01-31");
+  async function push(token: string, baseRevision: number, changes: ReturnType<typeof ledgerChanges>) {
+    const response = await post("/api/sync/push", { id: crypto.randomUUID(), baseRevision, changes }, token);
+    assert.equal(response.status, 200, await response.text());
+  }
+  await push(prod.token, 0, ledgerChanges(blank, prodLedger));
+  await push(dev.token, 0, ledgerChanges(blank, devLedger));
+  const prodBefore = await pull(prod.token, 0);
+  const { access_token } = await authorizeGoogle("owner");
+  const dotsBefore = await tool(access_token, "list_periods", {});
+  assert.equal(dotsBefore.items?.length, 1);
+  assert.match(JSON.stringify(dotsBefore.items), /실사용 관리 월/);
+  const adminBefore = await pull(admin.token, 0);
+  const adminLedger = model.inflate(model.apply({}, adminBefore.changes));
+  await push(admin.token, adminBefore.revision, ledgerChanges(adminLedger, blank));
+  await push(dev.token, 1, ledgerChanges(devLedger, blank));
+  assert.deepEqual(await pull(prod.token, 0), prodBefore);
+  assert.deepEqual(await tool(access_token, "list_periods", {}), dotsBefore);
+
+  await assert.rejects(db.prepare(`INSERT INTO device_tokens(hash,user_id,created_at,google_sub,app_channel)
+    VALUES (?,?,?,'owner','dev')`).bind(randomToken(), shared.id, Date.now()).run(), /FOREIGN KEY/);
   assert.equal((await post("/api/device/disconnect", {}, admin.token)).status, 200);
   assert.equal((await post(dashboard, {}, admin.token)).status, 401);
 });

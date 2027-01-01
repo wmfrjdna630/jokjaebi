@@ -430,6 +430,12 @@ class MainActivity : Activity() {
         }
 
         @JavascriptInterface
+        fun copyText(label: String, text: String) = runOnUiThread {
+            getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(label, text))
+            if (Build.VERSION.SDK_INT < 33) message("클립보드에 복사했어요.")
+        }
+
+        @JavascriptInterface
         fun cloudSettings(): String = cloud.settings()
 
         @JavascriptInterface

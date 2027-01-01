@@ -322,23 +322,15 @@
   function formatKoreanAmount(value) {
     const amount = Number(value);
     if (!Number.isSafeInteger(amount) || amount === 0) return '';
-    const digits = ' 일이삼사오육칠팔구';
-    const places = ['', '십', '백', '천'];
     const units = ['', '만', '억', '조'];
     const chunks = [];
     let remaining = Math.abs(amount);
-    for (let unit = 0; remaining > 0; unit++) {
+    for (let unit = 0; remaining > 0 && unit < units.length; unit++) {
       const chunk = remaining % 10000;
       remaining = Math.floor(remaining / 10000);
-      if (!chunk) continue;
-      let words = '';
-      for (let rest = chunk, place = 0; rest > 0; place++, rest = Math.floor(rest / 10)) {
-        const digit = rest % 10;
-        if (digit) words = (digit === 1 && place > 0 ? '' : digits[digit]) + places[place] + words;
-      }
-      chunks.unshift((unit === 1 && chunk === 1 ? '' : words) + units[unit]);
+      if (chunk) chunks.unshift(`${chunk}${units[unit]}`);
     }
-    return `${amount < 0 ? '-' : ''}${chunks.join(' ')}원`;
+    return `${amount < 0 ? '-' : ''}${chunks.join('')}원`;
   }
 
   function shortDate(iso) {
