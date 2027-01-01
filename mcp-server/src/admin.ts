@@ -1,6 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { z } from "zod";
-import { configuration, policy, revokeDots, stale, unavailable } from "./access.ts";
+import { configuration, policy, revokeDots, stale, status, unavailable } from "./access.ts";
+import { digest, randomToken } from "./auth.ts";
 import { json, Problem, readJson, type Env } from "./http.ts";
 
 const encode = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes));
@@ -120,6 +121,44 @@ async function saveUser(db: D1Database, body: unknown) {
   if (!saved.meta.changes) throw stale();
 }
 
+const ownerDeviceSchema = z.strictObject({
+  nickname: z.string().trim().min(1).max(25).optional(),
+});
+
+async function ownerDevice(db: D1Database, body: unknown) {
+  const parsed = ownerDeviceSchema.safeParse(body ?? {});
+  if (!parsed.success) throw invalid();
+  const now = Date.now();
+  const token = randomToken();
+  const tokenHash = await digest(token);
+  const existing = await db.prepare(
+    "SELECT user_id, nickname FROM access_policy WHERE tier='OWNER' ORDER BY COALESCE(requested_at, 0) ASC LIMIT 1"
+  ).first<{ user_id: string; nickname: string }>();
+  const user = existing?.user_id ?? crypto.randomUUID();
+  const nickname = parsed.data.nickname || existing?.nickname || "관리자";
+  const version = crypto.randomUUID();
+  if (existing) {
+    await db.batch([
+      db.prepare(`UPDATE access_policy SET nickname=?,app_channel='admin',blocked=0,vision='approved',cloud='approved',dots='approved',version=?
+        WHERE user_id=?`).bind(nickname, version, user),
+      db.prepare("INSERT INTO device_tokens(hash,user_id,created_at) VALUES (?,?,?)").bind(tokenHash, user, now),
+      db.prepare("INSERT INTO operations(id,user_id,created_at,kind,result) VALUES (?,?,?,'admin','owner_device')")
+        .bind(crypto.randomUUID(), user, now),
+    ]);
+  } else {
+    await db.batch([
+      db.prepare("INSERT INTO users(id,created_at) VALUES (?,?)").bind(user, now),
+      db.prepare("INSERT INTO ledgers(user_id) VALUES (?)").bind(user),
+      db.prepare(`INSERT INTO access_policy(user_id,nickname,memo,app_channel,requested_at,tier,blocked,vision,cloud,dots,version)
+        VALUES (?,?,'','admin',?,'OWNER',0,'approved','approved','approved',?)`).bind(user, nickname, now, version),
+      db.prepare("INSERT INTO device_tokens(hash,user_id,created_at) VALUES (?,?,?)").bind(tokenHash, user, now),
+      db.prepare("INSERT INTO operations(id,user_id,created_at,kind,result) VALUES (?,?,?,'admin','owner_device')")
+        .bind(crypto.randomUUID(), user, now),
+    ]);
+  }
+  return json({ ...await status(db, user), token });
+}
+
 export async function admin(request: Request, env: Env, path: string) {
   const token = env.ADMIN_TOKEN;
   const actual = utf8.encode(request.headers.get("Authorization") ?? "");
@@ -127,6 +166,7 @@ export async function admin(request: Request, env: Env, path: string) {
   if (!token || token.length < 32 || actual.length !== expected.length || !timingSafeEqual(actual, expected)) {
     throw new Problem(401, "invalid_admin", "관리자 인증값을 확인해 주세요.");
   }
+  if (path === "/api/admin/owner-device") return ownerDevice(env.DB, await readJson(request));
   if (path === "/api/admin/ai-config") await saveConfig(env, await readJson(request));
   else if (path === "/api/admin/users") await saveUser(env.DB, await readJson(request));
   else if (path !== "/api/admin/dashboard") throw invalid();

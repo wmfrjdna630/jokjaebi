@@ -461,3 +461,41 @@ test("Korean day and month roll over at Seoul midnight", () => {
     month: Date.parse("2027-01-01T00:00:00+09:00"), day: midnight - 86400_000,
   });
 });
+
+test("dev channel applications are tagged and admin owner-device activates immediately without applying", async () => {
+  const beforeDash = await (await post("/api/admin/dashboard", {}, owner)).json() as { config: { version: string } };
+  await post("/api/admin/ai-config", {
+    version: beforeDash.config.version, model: "gemini-3.5-flash-lite",
+    enabled: 0, pilot: 0, daily: 3, monthly: 20, total_daily: 50, total_monthly: 500,
+    notice: "", maintenance: 0, min_version: 0,
+  }, owner);
+
+  const devReg = await post("/api/register", { service: "vision", nickname: "테스터", memo: "테스트 앱", channel: "dev" });
+  assert.equal(devReg.status, 200);
+  const devData = await devReg.json() as { id: string; appChannel: string; vision: string };
+  assert.equal(devData.appChannel, "dev");
+  assert.equal(devData.vision, "pending");
+
+  assert.equal((await post("/api/admin/owner-device", {}, randomToken())).status, 401);
+
+  const first = await post("/api/admin/owner-device", {}, owner);
+  assert.equal(first.status, 200);
+  const ownerSession = await first.json() as { id: string; token: string; tier: string; vision: string; cloud: string; dots: string };
+  assert.ok(ownerSession.token);
+  assert.equal(ownerSession.tier, "OWNER");
+  assert.equal(ownerSession.vision, "approved");
+  assert.equal(ownerSession.cloud, "approved");
+  assert.equal(ownerSession.dots, "approved");
+  assert.equal((await post("/api/sync/pull", { since: 0 }, ownerSession.token)).status, 200);
+  assert.equal((await post("/api/device/dots-code", {}, ownerSession.token)).status, 200);
+
+  const second = await post("/api/admin/owner-device", {}, owner);
+  assert.equal(second.status, 200);
+  const ownerAgain = await second.json() as { id: string; token: string };
+  assert.equal(ownerAgain.id, ownerSession.id);
+  assert.notEqual(ownerAgain.token, ownerSession.token);
+
+  const dash = await (await post("/api/admin/dashboard", {}, owner)).json() as { users: { user_id: string; app_channel: string }[] };
+  assert.equal(dash.users.find(u => u.user_id.startsWith(devData.id))?.app_channel, "dev");
+  assert.equal(dash.users.find(u => u.user_id.startsWith(ownerSession.id))?.app_channel, "admin");
+});

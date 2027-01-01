@@ -8,6 +8,7 @@ export interface Policy {
   version: string;
   nickname: string;
   memo: string;
+  app_channel: string;
   tier: string;
   blocked: number;
   vision: State;
@@ -69,19 +70,20 @@ export function publicSettings(c: Config) {
 
 export async function status(db: D1Database, user: string) {
   const [p, c] = await Promise.all([policy(db, user), configuration(db)]);
-  return { ...publicSettings(c), id: user.slice(0, 8), nickname: p.nickname,
+  return { ...publicSettings(c), id: user.slice(0, 8), nickname: p.nickname, tier: p.tier, appChannel: p.app_channel,
     blocked: !!p.blocked, cloud: p.cloud, dots: p.dots, vision: p.vision, visionReady: visionReady(c, p) };
 }
 
 const application = z.strictObject({
   nickname: z.string().trim().min(1).max(25), memo: z.string().trim().max(100),
   service: z.enum(["cloud", "dots", "vision"]),
+  channel: z.enum(["prod", "dev"]).optional(),
 });
 
 export async function apply(request: Request, db: D1Database, existing?: string) {
   const input = application.safeParse(await readJson(request));
   if (!input.success) throw new Problem(400, "invalid_application", "별명과 신청 내용을 확인해 주세요.");
-  const { nickname, memo, service } = input.data;
+  const { nickname, memo, service, channel = "prod" } = input.data;
   const now = Date.now();
   const user = existing ?? crypto.randomUUID();
   const version = crypto.randomUUID();
@@ -92,8 +94,8 @@ export async function apply(request: Request, db: D1Database, existing?: string)
       db.prepare("INSERT INTO users(id,created_at) VALUES (?,?)").bind(user, now),
       db.prepare("INSERT INTO ledgers(user_id) VALUES (?)").bind(user),
       db.prepare("INSERT INTO device_tokens(hash,user_id,created_at) VALUES (?,?,?)").bind(await digest(token), user, now),
-      db.prepare(`INSERT INTO access_policy(user_id,nickname,memo,requested_at,vision,cloud,dots,version)
-        VALUES (?,?,?,?,?,?,?,?)`).bind(user, nickname, memo, now, service === "vision" ? "pending" : "none",
+      db.prepare(`INSERT INTO access_policy(user_id,nickname,memo,app_channel,requested_at,vision,cloud,dots,version)
+        VALUES (?,?,?,?,?,?,?,?,?)`).bind(user, nickname, memo, channel, now, service === "vision" ? "pending" : "none",
           service !== "vision" ? "pending" : "none", service === "dots" ? "pending" : "none", version),
     ]);
   } else {
@@ -102,8 +104,8 @@ export async function apply(request: Request, db: D1Database, existing?: string)
     if (p[service] === "approved" || p[service] === "pending") throw stale();
     p[service] = "pending";
     if (service === "dots" && p.cloud !== "approved") p.cloud = "pending";
-    const updated = await db.prepare(`UPDATE access_policy SET nickname=?,memo=?,requested_at=?,vision=?,cloud=?,dots=?,version=?
-      WHERE user_id=? AND version=?`).bind(nickname, memo, now, p.vision, p.cloud, p.dots, version, user, p.version).run();
+    const updated = await db.prepare(`UPDATE access_policy SET nickname=?,memo=?,app_channel=?,requested_at=?,vision=?,cloud=?,dots=?,version=?
+      WHERE user_id=? AND version=?`).bind(nickname, memo, channel, now, p.vision, p.cloud, p.dots, version, user, p.version).run();
     if (!updated.meta.changes) throw stale();
   }
   return json({ ...await status(db, user), token });

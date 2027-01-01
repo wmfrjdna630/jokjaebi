@@ -2,6 +2,7 @@ CREATE TABLE access_policy (
     user_id TEXT PRIMARY KEY REFERENCES users(id),
     nickname TEXT NOT NULL DEFAULT '',
     memo TEXT NOT NULL DEFAULT '',
+    app_channel TEXT NOT NULL DEFAULT 'prod',
     requested_at INTEGER,
     tier TEXT NOT NULL DEFAULT 'FREE',
     blocked INTEGER NOT NULL DEFAULT 0,
