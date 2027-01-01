@@ -69,8 +69,11 @@ export function publicSettings(c: Config) {
 }
 
 export async function status(db: D1Database, user: string) {
-  const [p, c] = await Promise.all([policy(db, user), configuration(db)]);
+  const [p, c, identity] = await Promise.all([policy(db, user), configuration(db),
+    db.prepare("SELECT email, display_name FROM google_identities WHERE user_id=?").bind(user)
+      .first<{ email: string; display_name: string }>()]);
   return { ...publicSettings(c), id: user.slice(0, 8), nickname: p.nickname, tier: p.tier, appChannel: p.app_channel,
+    email: identity?.email, name: identity?.display_name,
     blocked: !!p.blocked, cloud: p.cloud, dots: p.dots, vision: p.vision, visionReady: visionReady(c, p) };
 }
 
@@ -104,7 +107,9 @@ export async function apply(request: Request, db: D1Database, existing?: string)
     if (p[service] === "approved" || p[service] === "pending") throw stale();
     p[service] = "pending";
     if (service === "dots" && p.cloud !== "approved") p.cloud = "pending";
-    const updated = await db.prepare(`UPDATE access_policy SET nickname=?,memo=?,app_channel=?,requested_at=?,vision=?,cloud=?,dots=?,version=?
+    const updated = await db.prepare(`UPDATE access_policy SET nickname=CASE WHEN EXISTS (
+      SELECT 1 FROM google_identities WHERE user_id=access_policy.user_id) THEN nickname ELSE ? END,
+      memo=?,app_channel=?,requested_at=?,vision=?,cloud=?,dots=?,version=?
       WHERE user_id=? AND version=?`).bind(nickname, memo, channel, now, p.vision, p.cloud, p.dots, version, user, p.version).run();
     if (!updated.meta.changes) throw stale();
   }

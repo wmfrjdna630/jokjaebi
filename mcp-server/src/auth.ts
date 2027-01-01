@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { bodyText, json, Problem, readJson, type Env } from "./http.ts";
 
+import { confirmDots, startGoogle } from "./google.ts";
+
 export const scope = "ledger";
 const tokenPattern = /^[A-Za-z0-9_-]{43}$/;
 const verifierPattern = /^[A-Za-z0-9._~-]{43,128}$/;
@@ -96,16 +98,17 @@ async function register(request: Request, db: D1Database, origin: string) {
     grant_types: ["authorization_code", "refresh_token"], response_types: ["code"], scope }, 201);
 }
 
-const escape = (value: string) => value.replaceAll("&", "&amp;").replaceAll('"', "&quot;")
-  .replaceAll("<", "&lt;").replaceAll(">", "&gt;");
-
-async function authorize(request: Request, db: D1Database, url: URL, origin: string) {
+async function authorize(env: Env, url: URL, origin: string) {
+  const db = env.DB;
   const params = url.searchParams;
   const clientId = params.get("client_id");
   const redirect = params.get("redirect_uri");
   const challenge = params.get("code_challenge");
   const state = params.get("state");
   const resource = `${origin}/mcp`;
+  if (!clientId || !tokenPattern.test(clientId)) {
+    throw new Problem(400, "invalid_request", "ChatGPT 연동 요청을 확인할 수 없어요.");
+  }
   const client = await db.prepare("SELECT redirect_uri FROM oauth_clients WHERE id = ?").bind(clientId)
     .first<{ redirect_uri: string }>();
   if (!client || client.redirect_uri !== redirect || !challenge || !tokenPattern.test(challenge) ||
@@ -116,67 +119,7 @@ async function authorize(request: Request, db: D1Database, url: URL, origin: str
       new Set(params.keys()).size !== Array.from(params.keys()).length) {
     throw new Problem(400, "invalid_request", "ChatGPT 연동 요청을 확인할 수 없어요.");
   }
-  const callback = new URL(client.redirect_uri);
-  if (request.method === "POST") {
-    if (request.headers.get("Origin") !== origin) {
-      return consentPage(url, callback, 403, "브라우저의 승인 요청을 확인할 수 없었어요. 코드를 다시 입력해 주세요.");
-    }
-    const approval = await form(request);
-    callback.searchParams.set("state", state);
-    callback.searchParams.set("iss", origin);
-    if (approval.get("decision") === "deny") {
-      callback.searchParams.set("error", "access_denied");
-      return Response.redirect(callback, 303);
-    }
-    const pairing = approval.get("pairing")?.trim();
-    if (approval.get("decision") === "approve" && pairing && tokenPattern.test(pairing)) {
-      const code = randomToken();
-      const codeHash = await digest(code);
-      const pairingHash = await digest(pairing);
-      const now = Date.now();
-      const [claimed] = await db.batch([
-        db.prepare(`UPDATE pairing_codes SET consumed_by = ? WHERE hash = ? AND purpose = 'dots'
-          AND expires_at > ? AND consumed_by IS NULL`).bind(codeHash, pairingHash, now),
-        db.prepare(`INSERT INTO oauth_codes (hash, user_id, client_id, resource, challenge, expires_at)
-          SELECT ?, user_id, ?, ?, ?, ? FROM pairing_codes WHERE hash = ? AND consumed_by = ?`)
-          .bind(codeHash, clientId, resource, challenge, now + 3 * minute, pairingHash, codeHash),
-      ]);
-      if (claimed.meta.changes === 1) {
-        callback.searchParams.set("code", code);
-        return Response.redirect(callback, 303);
-      }
-    }
-    return consentPage(url, callback, 400, "코드가 만료되었거나 이미 사용됐어요. 앱에서 새 코드를 발급해 주세요.");
-  }
-  return consentPage(url, callback);
-}
-
-function consentPage(url: URL, callback: URL, status = 200, message = "") {
-  return new Response(`<!doctype html><html lang="ko"><head><meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1"><title>족제비 가계부 연결</title>
-    <style>body{background:#fbf6f7;color:#34252c;font:16px system-ui,sans-serif;padding:32px 20px}main{max-width:480px;margin:auto}
-    label,input{display:block}input{box-sizing:border-box;width:100%;padding:12px;margin:8px 0 16px;font:inherit}
-    button{padding:10px 18px;border:1px solid #725664;border-radius:8px;background:white;color:inherit;font:inherit}
-    button:first-of-type{background:#725664;color:white}</style></head>
-    <body><main><h1>족제비 가계부 연결</h1><p>승인하면 ChatGPT가 이 계정의 가계부를 조회하고 기록을 등록·수정·삭제할 수 있어요.</p>
-    ${message ? `<p role="alert">${escape(message)}</p>` : ""}
-    <form method="post" action="${escape(url.pathname + url.search)}">
-    <p id="pairing-help">휴대폰 앱의 <strong>설정 → 클라우드 동기화 / 닷츠 연동 → 닷츠 연결 코드 발급</strong>에서 받은 코드를 붙여넣으세요.</p>
-    <label for="pairing">닷츠 연결 코드</label>
-    <input id="pairing" name="pairing" type="password" autocomplete="off" autocapitalize="none" spellcheck="false"
-      aria-describedby="pairing-help" maxlength="64" autofocus required>
-    <button name="decision" value="approve">연결 승인</button>
-    <button name="decision" value="deny" formnovalidate>취소</button></form></main></body></html>`, {
-    status,
-    headers: {
-      "Content-Type": "text/html; charset=utf-8",
-      "Cache-Control": "no-store",
-      // Keep Origin on same-origin form POSTs. Chromium also checks form-action on the callback redirect.
-      "Referrer-Policy": "same-origin",
-      "X-Frame-Options": "DENY",
-      "Content-Security-Policy": `default-src 'none'; style-src 'unsafe-inline'; form-action 'self' ${callback.origin}; frame-ancestors 'none'; base-uri 'none'`,
-    },
-  });
+  return startGoogle(env, origin, "dots", { clientId, redirect: client.redirect_uri, challenge, state });
 }
 
 async function exchange(request: Request, db: D1Database, resource: string) {
@@ -243,15 +186,16 @@ async function exchange(request: Request, db: D1Database, resource: string) {
 }
 
 export async function oauth(request: Request, env: Env, url: URL, origin: string) {
-  if (url.pathname === "/oauth/authorize" && ["GET", "POST"].includes(request.method)) {
-    return authorize(request, env.DB, url, origin);
+  if (url.pathname === "/oauth/authorize") {
+    if (request.method === "GET") return authorize(env, url, origin);
+    if (request.method === "POST") return confirmDots(request, env, origin, await form(request));
   }
   if (request.method === "POST" && url.pathname === "/oauth/register") return register(request, env.DB, origin);
   if (request.method === "POST" && url.pathname === "/oauth/token") return exchange(request, env.DB, `${origin}/mcp`);
   throw new Problem(405, "method_not_allowed", "지원하지 않는 OAuth 요청이에요.");
 }
 
-async function bearerHash(request: Request) {
+export async function bearerHash(request: Request) {
   const value = request.headers.get("Authorization");
   const match = value?.match(/^Bearer ([A-Za-z0-9_-]{43})$/i);
   return match ? digest(match[1]) : null;
@@ -287,16 +231,4 @@ export async function pairDevice(request: Request, db: D1Database) {
   ]);
   if (claimed.meta.changes !== 1) throw new Problem(400, "invalid_pairing", "코드가 만료되었거나 이미 사용됐어요.");
   return json({ token });
-}
-
-export async function newDotsCode(db: D1Database, user: string) {
-  const code = randomToken();
-  const hash = await digest(code);
-  const expiresAt = Date.now() + 10 * minute;
-  await db.batch([
-    db.prepare("DELETE FROM pairing_codes WHERE user_id = ? AND purpose = 'dots'").bind(user),
-    db.prepare("INSERT INTO pairing_codes (hash, user_id, purpose, expires_at) VALUES (?, ?, 'dots', ?)")
-      .bind(hash, user, expiresAt),
-  ]);
-  return json({ code, expiresAt });
 }

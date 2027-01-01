@@ -2,6 +2,9 @@ export interface Env {
   DB: D1Database;
   ADMIN_TOKEN?: string;
   VISION_MASTER_KEY?: string;
+  GOOGLE_CLIENT_ID?: string;
+  GOOGLE_CLIENT_SECRET?: string;
+  OWNER_EMAIL?: string;
   PUBLIC_ORIGIN: string;
   AUTH_LIMIT: { limit(options: { key: string }): Promise<{ success: boolean }> };
 }

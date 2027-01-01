@@ -17,6 +17,8 @@ const master = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString(
 const origin = "http://localhost";
 const resource = `${origin}/mcp`;
 const redirect = "http://localhost:43210/callback";
+const ownerEmail = "owner@gmail.com";
+const googleCodes = new Map<string, { sub: string; challenge: string; verified: boolean }>();
 let worker: Miniflare;
 let db: Awaited<ReturnType<Miniflare["getD1Database"]>>;
 
@@ -29,7 +31,25 @@ before(async () => {
     modules: [{ type: "ESModule", path: "worker.mjs", contents: outputFiles[0].text }],
     compatibilityDate: "2026-07-01", compatibilityFlags: ["nodejs_compat"],
     outboundService: async request => {
-      assert.equal(new URL(request.url).hostname, "generativelanguage.googleapis.com");
+      const host = new URL(request.url).hostname;
+      if (host === "oauth2.googleapis.com") {
+        const params = new URLSearchParams(await request.text());
+        const code = params.get("code")!;
+        const grant = googleCodes.get(code);
+        assert.equal(params.get("client_id"), "mock-client");
+        assert.equal(params.get("client_secret"), "mock-secret");
+        assert.equal(params.get("redirect_uri"), `${origin}/oauth/google/callback`);
+        assert.equal(grant?.challenge, await digest(params.get("code_verifier")!));
+        return Response.json({ access_token: code });
+      }
+      if (host === "openidconnect.googleapis.com") {
+        const code = request.headers.get("Authorization")!.slice(7);
+        const { sub, verified } = googleCodes.get(code)!;
+        googleCodes.delete(code);
+        return Response.json({ sub, email: sub === "owner" ? ownerEmail : `${sub}@gmail.com`,
+          email_verified: verified, name: `<Account ${sub}>` });
+      }
+      assert.equal(host, "generativelanguage.googleapis.com");
       assert.equal(request.headers.get("x-goog-api-key"), "AQ.secret-example");
       const body = JSON.parse(await request.text());
       const mode = body.generationConfig.responseJsonSchema.properties.mode.enum[0];
@@ -40,11 +60,12 @@ before(async () => {
       const text = JSON.stringify({ mode, items: [], ignored: "private" });
       return Response.json({ candidates: [{ content: { parts: [{ text }] } }] });
     },
-    bindings: { ADMIN_TOKEN: owner, VISION_MASTER_KEY: master },
+    bindings: { ADMIN_TOKEN: owner, VISION_MASTER_KEY: master,
+      GOOGLE_CLIENT_ID: "mock-client", GOOGLE_CLIENT_SECRET: "mock-secret", OWNER_EMAIL: ownerEmail },
     d1Databases: ["DB"], ratelimits: { AUTH_LIMIT: { namespace_id: "1001", simple: { limit: 100, period: 60 } } },
   }));
   db = await worker.getD1Database("DB");
-  for (const file of ["0001_ledger.sql", "0002_oauth.sql", "0003_operations.sql"]) {
+  for (const file of ["0001_ledger.sql", "0002_oauth.sql", "0003_operations.sql", "0004_google_auth.sql"]) {
     const sql = await readFile(new URL(`../migrations/${file}`, import.meta.url), "utf8");
     await db.batch(sql.split(";").map((value) => value.trim()).filter(Boolean).map((value) => db.prepare(value)));
   }
@@ -85,33 +106,90 @@ function redeem(params: Record<string, string>) {
     headers: { "Content-Type": "application/x-www-form-urlencoded" } });
 }
 
-async function authorize(deviceToken: string) {
+type WorkerResponse = Awaited<ReturnType<Miniflare["dispatchFetch"]>>;
+
+function cookie(response: WorkerResponse) {
+  return response.headers.get("Set-Cookie")!.split(";")[0];
+}
+
+async function googleCallback(start: WorkerResponse, sub: string, verified = true, checkBrowser = false) {
+  assert.equal(start.status, 303);
+  const url = new URL(start.headers.get("Location")!);
+  assert.equal(url.origin, "https://accounts.google.com");
+  assert.equal(url.searchParams.get("scope"), "openid email profile");
+  assert.equal(url.searchParams.get("code_challenge_method"), "S256");
+  const code = randomToken();
+  googleCodes.set(code, { sub, challenge: url.searchParams.get("code_challenge")!, verified });
+  const callback = `/oauth/google/callback?state=${url.searchParams.get("state")}&code=${code}`;
+  if (checkBrowser) assert.equal((await send(callback)).status, 400);
+  const options = { redirect: "manual" as const, headers: { Cookie: cookie(start) } };
+  const response = await send(callback, options);
+  assert.equal((await send(callback, options)).status, 400);
+  return response;
+}
+
+async function appGoogle(sub: string, channel = "prod", legacy?: string, checkProof = false, verified = true) {
+  const verifier = randomToken();
+  const returnState = randomToken();
+  const launch = await post("/auth/app/start", { channel, returnState, challenge: await digest(verifier) }, legacy);
+  assert.equal(launch.status, 200);
+  const { url } = await launch.json() as { url: string };
+  const parsed = new URL(url);
+  const start = await send(parsed.pathname + parsed.search, { redirect: "manual" });
+  const callback = await googleCallback(start, sub, verified, checkProof);
+  assert.equal(callback.status, 200);
+  const html = await callback.text();
+  const link = new URL(html.match(/href="(jokjebi-[^"]+)"/)![1].replaceAll("&amp;", "&"));
+  assert.equal(link.protocol, `jokjebi-${channel}:`);
+  assert.equal(link.searchParams.get("state"), returnState);
+  if (!verified) {
+    assert.equal(link.searchParams.get("error"), "google_failed");
+    assert.equal(link.searchParams.get("code"), null);
+    return null;
+  }
+  assert.ok(link.searchParams.get("code"), html);
+  const exchange = { code: link.searchParams.get("code"), channel, verifier };
+  if (checkProof) {
+    assert.equal((await post("/api/auth/google/exchange", { ...exchange, verifier: randomToken() })).status, 400);
+    assert.equal((await post("/api/auth/google/exchange", { ...exchange, channel: channel === "dev" ? "prod" : "dev" })).status, 400);
+  }
+  const result = await post("/api/auth/google/exchange", exchange);
+  if (checkProof) assert.equal((await post("/api/auth/google/exchange", exchange)).status, 400);
+  return result;
+}
+
+async function startDots(sub: string) {
   const register = await post("/oauth/register", { redirect_uris: [redirect], token_endpoint_auth_method: "none" });
   assert.equal(register.status, 201);
   const { client_id } = await register.json() as { client_id: string };
-  const response = await post("/api/device/dots-code", {}, deviceToken);
-  assert.equal(response.status, 200);
-  const { code: pairing } = await response.json() as { code: string };
   const verifier = randomToken();
   const params = new URLSearchParams({
     client_id, redirect_uri: redirect, state: "test-state", code_challenge: await digest(verifier),
     code_challenge_method: "S256", response_type: "code", scope: "ledger", resource,
   });
   const path = `/oauth/authorize?${params}`;
-  const consent = await send(path);
+  const consent = await googleCallback(await send(path, { redirect: "manual" }), sub);
+  return { consent, client_id, verifier };
+}
+
+async function authorize(deviceToken: string) {
+  const sub = `user-${crypto.randomUUID()}`;
+  const linked = (await appGoogle(sub, "prod", deviceToken))!;
+  assert.equal(linked.status, 200);
+  const { consent, client_id, verifier } = await startDots(sub);
   assert.equal(consent.status, 200);
   assert.equal(consent.headers.get("Referrer-Policy"), "same-origin");
   assert.ok(consent.headers.get("Content-Security-Policy")?.split("; ")
     .includes(`form-action 'self' ${new URL(redirect).origin}`));
-  assert.match(await consent.text(), /ChatGPT/);
-  const approval = (requestOrigin = origin) => send(path, { method: "POST", redirect: "manual",
-    headers: { Origin: requestOrigin, "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({ pairing, decision: "approve" }).toString() });
+  const html = await consent.text();
+  assert.match(html, /ChatGPT/);
+  const approval = (requestOrigin = origin) => send("/oauth/authorize", { method: "POST", redirect: "manual",
+    headers: { Origin: requestOrigin, Cookie: cookie(consent), "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ consent: html.match(/name="consent" value="([^"]+)"/)![1], decision: "approve" }).toString() });
   for (const requestOrigin of ["null", "https://other.example"]) {
     const rejected = await approval(requestOrigin);
     assert.equal(rejected.status, 403);
-    assert.equal(rejected.headers.get("Referrer-Policy"), "same-origin");
-    assert.match(await rejected.text(), /코드를 다시 입력해 주세요/);
+    assert.match(await rejected.text(), /invalid_origin/);
   }
   const approvalResponse = await approval();
   assert.equal(approvalResponse.status, 303);
@@ -391,11 +469,9 @@ test("managed accounts require consent, revoke OAuth, and enforce admin and visi
   const pilotVersion = (await pilot.json() as { config: { version: string } }).config.version;
   assert.equal((await post(vision, image, token)).status, 503);
   assert.equal((await post("/api/apply", { ...apply, service: "dots" }, token)).status, 200);
-  assert.equal((await change("approve", "dots")).status, 400);
-  assert.equal((await change("approve", "cloud")).status, 200);
-  assert.equal((await sync()).status, 200);
-  assert.equal((await post("/api/device/dots-code", {}, token)).status, 403);
+  assert.equal((await startDots("unapproved")).consent.status, 403);
   assert.equal((await change("approve", "dots")).status, 200);
+  assert.equal((await sync()).status, 200);
   const tokens = await authorize(token);
   assert.equal((await change("revoke", "cloud")).status, 200);
   assert.equal((await post("/mcp", {}, tokens.access_token)).status, 401);
@@ -487,7 +563,7 @@ test("dev channel applications are tagged and admin owner-device activates immed
   assert.equal(ownerSession.cloud, "approved");
   assert.equal(ownerSession.dots, "approved");
   assert.equal((await post("/api/sync/pull", { since: 0 }, ownerSession.token)).status, 200);
-  assert.equal((await post("/api/device/dots-code", {}, ownerSession.token)).status, 200);
+  assert.equal((await post("/api/admin/dashboard", {}, ownerSession.token)).status, 401);
 
   const second = await post("/api/admin/owner-device", {}, owner);
   assert.equal(second.status, 200);
@@ -498,4 +574,44 @@ test("dev channel applications are tagged and admin owner-device activates immed
   const dash = await (await post("/api/admin/dashboard", {}, owner)).json() as { users: { user_id: string; app_channel: string }[] };
   assert.equal(dash.users.find(u => u.user_id.startsWith(devData.id))?.app_channel, "dev");
   assert.equal(dash.users.find(u => u.user_id.startsWith(ownerSession.id))?.app_channel, "admin");
+});
+
+test("Google app login keeps the old ledger, restores it on another device, and refuses a different Google account", async () => {
+  const legacy = await device();
+  const before = await (await post("/api/status", {}, legacy)).json() as { id: string };
+  const blank = L.createEmptyLedger();
+  const ledger = L.startPeriod(blank, "2027-04", "Google", "2027-04-01", 10000, "2027-04-01", "2027-04-30");
+  const pushed = await post("/api/sync/push", { id: crypto.randomUUID(), baseRevision: 0,
+    changes: model.diff(model.flatten(blank), model.flatten(ledger)).map(change => ({ ...change, updatedAt: Date.now() })) }, legacy);
+  assert.equal(pushed.status, 200);
+  await appGoogle("unverified", "dev", legacy, false, false);
+  const linked = (await appGoogle("legacy", "dev", legacy, true))!;
+  assert.equal(linked.status, 200);
+  const first = await linked.json() as { id: string; email: string; sameAccount: boolean; token: string };
+  assert.equal(first.id, before.id);
+  assert.equal(first.email, "legacy@gmail.com");
+  assert.equal(first.sameAccount, true);
+  const restored = await (await appGoogle("legacy"))!.json() as typeof first;
+  assert.equal(restored.id, first.id);
+  assert.equal(restored.sameAccount, false);
+  assert.notEqual(restored.token, first.token);
+  assert.deepEqual(await pull(restored.token, 0), await pull(legacy, 0));
+  assert.equal((await appGoogle("other-account", "dev", first.token))!.status, 409);
+});
+
+test("Google OWNER inherits the existing account and can operate only from an admin sign-in", async () => {
+  const old = await (await post("/api/admin/owner-device", {}, owner)).json() as { id: string; token: string };
+  const dashboard = "/api/admin/dashboard";
+  assert.equal((await appGoogle("ordinary", "admin"))!.status, 403);
+  const prod = await (await appGoogle("owner"))!.json() as { id: string; cloud: string; token: string };
+  assert.equal(prod.id, old.id);
+  assert.equal(prod.cloud, "approved");
+  assert.equal((await post(dashboard, {}, prod.token)).status, 401);
+  const admin = await (await appGoogle("owner", "admin", old.token))!.json() as typeof prod;
+  assert.equal(admin.id, old.id);
+  assert.equal((await post(dashboard, {}, old.token)).status, 401);
+  assert.equal((await post(dashboard, {}, admin.token)).status, 200);
+  assert.equal((await post("/api/admin/owner-device", {}, admin.token)).status, 401);
+  assert.equal((await post("/api/device/disconnect", {}, admin.token)).status, 200);
+  assert.equal((await post(dashboard, {}, admin.token)).status, 401);
 });
