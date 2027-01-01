@@ -1054,6 +1054,17 @@ body.is-test-build .app-header {
   margin-top: 8px;
 }
 
+.gpt-guide-steps {
+  display: grid;
+  gap: 16px;
+  margin: 12px 0;
+  padding-inline-start: 24px;
+}
+
+.gpt-guide-steps .btn {
+  margin-top: 6px;
+}
+
 .period-card-list {
   display: flex;
   flex-direction: column;

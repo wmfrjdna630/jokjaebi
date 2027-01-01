@@ -320,8 +320,6 @@
         remote.minVersion > bridge.versionCode() && '최신 앱으로 업데이트해 주세요.'].filter(Boolean);
       if (lines.length) els.pageBody.appendChild(el('aside', { className: 'panel service-notice', role: 'status', text: lines.join('\n') }));
     }
-    const cloudBanner = renderCloudBanner();
-    if (cloudBanner) els.pageBody.appendChild(cloudBanner);
 
     if (state.page === 'CALENDAR') renderCalendar(restore, focus);
     else if (state.page === 'MANAGE') renderManage();
@@ -1358,51 +1356,8 @@
     els.pageBody.appendChild(backupPanel);
   }
 
-  const cloudActions = {
-    add_entry: '거래 등록', add_entries_batch: '거래 일괄 등록', update_entry: '거래 수정',
-    delete_entry: '거래 삭제', delete_entries_batch: '거래 일괄 삭제', confirm_unconfirmed_entry: '금액 확정',
-    add_rule: '고정비 규칙 등록', update_rule: '고정비 규칙 수정', delete_rule: '고정비 규칙 삭제',
-    create_period: '관리 월 생성', update_period: '관리 월 수정', delete_period: '관리 월 삭제',
-    update_ledger_settings: '가계부 설정 변경',
-  };
-
-  function cloudNoticeText(notice) {
-    const entry = notice.summary.entries[0];
-    const label = cloudActions[notice.action] || '가계부 변경';
-    return entry ? `${label} · ${L.shortDate(entry.date)} ${L.Kind.label(entry.kind)} ${L.money(entry.amount)} · ${entry.name}` : label;
-  }
-
   function cloudButton(text, onClick, disabled) {
     return el('button', { type: 'button', className: 'btn btn-compact', text, onClick, disabled });
-  }
-
-  function renderCloudBanner() {
-    if (!cloud) return null;
-    const { syncEnabled, history, seen } = cloud.snapshot();
-    if (!syncEnabled) return null;
-    const unread = history.filter((item) => item.revertedAt === null && item.revision > seen);
-    const latest = unread[0];
-    if (!latest) return null;
-    return el('section', { className: 'panel mt-12', 'aria-label': '최근 닷츠 변경' }, [
-      el('div', { className: 'heading-md', text: `닷츠 변경 ${unread.length}건` }),
-      el('div', { className: 'muted-text mt-8', text: cloudNoticeText(latest) }),
-      el('div', { className: 'period-card-actions mt-8' }, [
-        cloudButton('보기', () => {
-          const entry = latest.summary.entries[0];
-          const period = state.ledger.periods.find((item) => item.id === entry?.periodId);
-          if (period) {
-            cloud.dismiss(latest.revision);
-            openPeriod(period);
-            focusDateInCalendar(entry.date);
-          } else {
-            cloud.dismiss(latest.revision);
-            setPage('SETTINGS');
-          }
-        }),
-        cloudButton('되돌리기', () => cloud.rollback(latest.revision)),
-        cloudButton('닫기', () => cloud.dismiss(latest.revision)),
-      ]),
-    ]);
   }
 
   let loadingAdmin = false;
@@ -1421,13 +1376,13 @@
     document.head.appendChild(script);
   }
 
-  const services = { vision: '사진 인식', cloud: '클라우드 동기화', dots: '닷츠 연동' };
+  const services = { vision: '사진 인식', dots: 'GPT 연동' };
+  const gptInstructions = '지출이나 수입을 말하면 족제비 가계부에 바로 등록하고, 잔액이나 고정비 질문은 가계부 도구로 조회해 줘.';
   function openApplication(service, remote) {
     const memo = el('input', { className: 'field-input', maxlength: 100, placeholder: '선택 사항' });
     const message = service === 'vision'
-      ? '인식할 때 선택한 사진을 서버를 거쳐 Google Gemini로 전송해요. 사진 신청만으로는 가계부가 동기화되지 않아요.'
-      : '승인 후 이 기기의 가계부를 서버에 저장하고 양방향으로 동기화해요.' +
-        (service === 'dots' ? ' 클라우드도 함께 신청하며, ChatGPT 연결은 승인 후 별도 동의가 필요해요.' : '');
+      ? '인식할 때 선택한 사진을 서버를 거쳐 Google Gemini로 전송해요.'
+      : '승인되면 이 기기와 서버 사이에서 가계부 변경 내용이 자동으로 반영돼요. ChatGPT 연결에는 별도 동의가 필요해요.';
     openModal({
       title: services[service] + ' 신청', positive: '동의하고 신청',
       bodyNodes: [el('p', { text: message }), el('p', { text: [remote.name, remote.email].filter(Boolean).join(' · ') }),
@@ -1447,7 +1402,7 @@
     if ((!isAdmin && !google) || (isAdmin && !adminUnlocked)) {
       const label = isAdmin ? '관리자 Google 로그인' : 'Google로 로그인';
       if (!isAdmin) box.appendChild(el('p', { className: 'field-hint',
-        text: 'Google 계정으로 온라인 기능을 신청하고 새 기기에서 복구할 수 있어요. 클라우드가 승인되면 이 기기의 장부가 계정 장부와 병합돼요.' }));
+        text: 'Google 계정으로 로그인하면 사진 인식과 GPT 연동을 신청할 수 있어요.' }));
       box.appendChild(el('button', { type: 'button', className: 'btn btn-primary btn-compact', text: label,
         onClick: cloud.googleLogin, disabled: busy }));
     }
@@ -1464,93 +1419,89 @@
         ]));
       }
     }
-    if (!remote.blocked && remote.dots === 'approved') {
-      if (google) {
-        box.appendChild(el('p', { className: 'field-hint',
-          text: 'ChatGPT에 주소를 등록한 뒤 같은 Google 계정으로 계속하고 허용을 눌러 주세요.' }));
-        box.appendChild(cloudButton('ChatGPT 연결 주소 복사', copyDotsAddress, busy));
+    if (!remote.blocked && remote.dots === 'approved' && remote.cloud === 'approved' && !isAdmin) {
+      if (isTestBuild) {
+        box.appendChild(el('p', { className: 'field-hint', text: 'ChatGPT는 실사용 앱 장부에 연결돼요. 실사용 앱에서 연결을 설정해 주세요.' }));
+      } else {
+        box.appendChild(el('div', { className: 'period-card-actions' }, [
+          google && cloudButton('GPT 연결 주소 복사', copyGptAddress, busy),
+          google && cloudButton('GPT 연결 방법 보기', openGptGuide, busy),
+          gptDisconnectButton(busy),
+        ]));
       }
-      box.appendChild(cloudButton('닷츠 세션 해제', () => openConfirmDialog('닷츠 세션 해제',
-        '이 계정의 모든 ChatGPT 연결을 끊을까요?', '해제', cloud.revokeDots), busy));
     }
     box.appendChild(el('div', { className: 'period-card-actions' }, [
       cloudButton('상태 새로고침', cloud.refresh, busy),
-      connected && cloudButton('이 기기 연결 해제', () => openConfirmDialog('기기 연결 해제',
-        '이 기기에서 클라우드 연결을 해제할까요? Google로 다시 로그인하면 서버 기록을 불러올 수 있어요.',
-        '연결 해제', cloud.disconnect, true), busy),
+      connected && cloudButton('로그아웃', () => openConfirmDialog('Google 계정 로그아웃',
+        '이 기기에서 로그아웃할까요? 같은 Google 계정으로 다시 로그인하면 서버 기록을 불러올 수 있어요.',
+        '로그아웃', cloud.disconnect, true), busy),
     ]));
     panel.appendChild(box);
   }
 
   function renderCloudSettings() {
     const config = cloud.snapshot();
-    const panel = el('section', { className: 'panel mt-12', 'aria-label': '클라우드 동기화 설정' }, [
-      el('h2', { className: 'heading-md', text: managed ? '사진 인식 · 클라우드 · 닷츠' : '클라우드 동기화 / 닷츠 연동' }),
+    const title = '사진 인식 · GPT 연동';
+    const panel = el('section', { className: 'panel mt-12', 'aria-label': title }, [
+      el('h2', { className: 'heading-md', text: title }),
     ]);
     if (config.status) panel.appendChild(el('p', { className: 'muted-text', role: 'status', text: config.status }));
-    if (managed) {
-      renderApplications(panel, config);
-      if (!config.syncEnabled) return panel;
-    } else if (!config.connected) {
-      const server = el('input', { type: 'url', value: config.url, autocomplete: 'off', spellcheck: 'false' });
-      const code = el('input', { type: 'password', maxlength: '64', autocomplete: 'off' });
-      panel.appendChild(el('form', {
-        className: 'settings-stack mt-8',
-        onSubmit: (event) => {
-          event.preventDefault();
-          if (code.value.trim()) cloud.pair(server.value, code.value.trim());
-        },
-      }, [
-        el('p', { className: 'helper-note', text: '연결하면 이 기기의 가계부가 지정한 서버에 저장되고 양방향으로 동기화돼요.' }),
-        el('label', { className: 'settings-stack' }, [el('span', { text: '서버 주소' }), server]),
-        el('label', { className: 'settings-stack' }, [el('span', { text: '앱 연결 코드' }), code]),
-        el('button', { type: 'submit', className: 'btn btn-primary', text: '동기화 연결', disabled: config.busy || Boolean(state.loadError) }),
-      ]));
-      return panel;
-    }
-    const syncTime = config.lastSync ? new Date(config.lastSync).toLocaleString('ko-KR') : '첫 동기화 대기 중';
-    panel.appendChild(el('div', { className: 'settings-stack mt-8' }, [
-      !managed && el('div', { className: 'muted-text', text: config.url }),
-      el('div', { className: 'muted-text', text: `최근 동기화 · ${syncTime}` }),
-      el('div', { className: 'period-card-actions' }, [
-        cloudButton('지금 동기화', () => cloud.schedule(0), config.busy || Boolean(state.loadError)),
-      ]),
-      !managed && el('div', { className: 'period-card-actions' }, [
-        cloudButton('닷츠 권한 해제', () => openConfirmDialog('닷츠 권한 해제',
-          '연결된 모든 닷츠에서 이 가계부를 접속할 권한을 해제할까요?', '해제', () => cloud.revokeDots()), config.busy),
-        cloudButton('이 기기 연결 해제', () => openConfirmDialog('이 기기 연결 해제',
-          '이 기기의 로컬 가계부는 계속 사용할 수 있어요. 클라우드 동기화를 해제할까요?', '해제', () => cloud.disconnect()), config.busy),
-      ]),
-    ]));
-    if (config.history.length) {
-      const list = el('div', { className: 'settings-stack mt-8' }, [
-        el('h3', { className: 'heading-md', text: '최근 닷츠 변경' }),
-      ]);
-      for (const item of config.history) {
-        list.appendChild(el('div', { className: 'setting-row' }, [
-          el('div', {}, [
-            el('span', { text: cloudNoticeText(item) }),
-            el('div', { className: 'muted-text', text: new Date(item.createdAt).toLocaleString('ko-KR') }),
-          ]),
-          item.revertedAt ? el('span', { className: 'muted-text', text: '되돌림' }) :
-            cloudButton('되돌리기', () => cloud.rollback(item.revision), config.busy),
-        ]));
-      }
-      panel.appendChild(list);
-    }
+    renderApplications(panel, config);
     return panel;
   }
 
-  async function copyDotsAddress() {
-    const endpoint = `${cloud.snapshot().url}/mcp`;
-    try {
-      await navigator.clipboard.writeText(endpoint);
-      showToast('ChatGPT에 등록할 주소를 복사했어요.');
-    } catch (_) {
-      const input = el('input', { value: endpoint, readonly: 'readonly', 'aria-label': 'ChatGPT 연결 주소' });
-      openModal({ title: 'ChatGPT 연결 주소', bodyNodes: [input], negative: '닫기' });
-      input.select();
+  function gptDisconnectButton(busy) {
+    return cloudButton('GPT 연결 해제', () => openConfirmDialog('GPT 연결 해제',
+      '이 계정에 연결된 모든 ChatGPT 세션을 끊을까요?', '해제', cloud.revokeDots), busy);
+  }
+
+  function copyGptAddress() {
+    return copyGptText('GPT 연결 주소', `${cloud.snapshot().url}/mcp`);
+  }
+
+  async function copyGptText(label, value) {
+    if (typeof bridge?.copyText === 'function') {
+      bridge.copyText(label, value);
+      return;
     }
+    try {
+      await navigator.clipboard.writeText(value);
+      showToast('클립보드에 복사했어요.');
+    } catch (_) {
+      const text = el('textarea', { className: 'field-input', value, rows: 3, readonly: true, 'aria-label': label });
+      openModal({ title: label, bodyNodes: [text], negative: '닫기' });
+      text.focus();
+      text.select();
+    }
+  }
+
+  function openGptGuide() {
+    const step = (title, ...children) => el('li', {}, [el('strong', { text: title }), ...children]);
+    const line = text => el('div', { text });
+    openModal({
+      title: 'GPT 연결 방법',
+      negative: '닫기',
+      bodyNodes: [
+        el('p', { text: 'ChatGPT 웹의 Business, Enterprise, Edu 워크스페이스에서 사용자 지정 MCP 서버를 연결할 수 있어요. 한 번 연결한 뒤 대화에서 족제비 가계부를 선택하면 조회·등록을 요청할 수 있어요. 등록 전에 ChatGPT가 확인을 요청할 수 있어요.' }),
+        el('ol', { className: 'gpt-guide-steps' }, [
+          step('연결 주소 복사', line('아래 버튼을 눌러 족제비 서버 주소를 복사해요.'),
+            cloudButton('GPT 연결 주소 복사', copyGptAddress)),
+          step('ChatGPT에서 플러그인 열기',
+            line('브라우저에서 chatgpt.com에 로그인하고 해당 워크스페이스를 선택해요. 플러그인 → + → 사용자 지정 MCP 서버 추가로 이동해요. 메뉴가 없으면 워크스페이스 관리자에게 추가를 요청해 주세요.')),
+          step('서버 정보 입력', line('이름 · 족제비 가계부'), line('서버 URL · 1단계에서 복사한 주소'),
+            line('인증 · OAuth (Client ID와 Secret 입력란은 비워 두세요.)'),
+            line('연결 안내를 확인한 뒤 플러그인을 만들어요.')),
+          step('Google 계정으로 연결 허용',
+            line('연결 화면에서 실사용 족제비 가계부 앱과 같은 Google 계정으로 계속한 뒤 허용을 눌러요.')),
+          step('가계부에 요청하기',
+            line('새 대화에서 @를 입력하고 족제비 가계부를 선택해요.'),
+            line('“오늘 점심 국밥 11,000원 썼어”'),
+            line('“지금 쓸 수 있는 돈 얼마야?”'),
+            line('“이번 달 남은 고정비 알려줘”'),
+            cloudButton('추천 GPT 지침 복사', () => copyGptText('추천 GPT 지침', gptInstructions))),
+        ]),
+      ],
+    });
   }
 
   function detectionPermissionRow(title, granted, openSettings) {
@@ -1611,9 +1562,11 @@
         el('button', {
           type: 'button', className: 'btn btn-full', text: '배터리 최적화 설정', onClick: () => bridge.openBatteryOptimizationSettings(),
         }),
-        el('button', {
-          type: 'button', className: 'btn btn-full', text: '테스트 팝업 띄우기', onClick: () => bridge.showTestDetectedPopup(),
-        }),
+        (isTestBuild || isAdmin)
+          ? el('button', {
+            type: 'button', className: 'btn btn-full', text: '테스트 팝업 띄우기', onClick: () => bridge.showTestDetectedPopup(),
+          })
+          : null,
       ]),
     ]);
   }
@@ -1786,7 +1739,7 @@
     openConfirmDialog(
       '백업 파일 불러오기',
       cloud?.snapshot().syncEnabled
-        ? '현재 기록을 백업 내용으로 바꾸고 클라우드에도 변경 사항을 동기화할까요?'
+        ? '현재 기록을 백업 내용으로 바꾸고 서버에 저장된 장부에도 적용할까요?'
         : '현재 저장된 기록을 선택한 백업 파일의 내용으로 바꿀까요?',
       '불러오기',
       () =>

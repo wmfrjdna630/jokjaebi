@@ -15,6 +15,7 @@
     let meta = freshState();
     let status = config.error || '';
     let remoteError = '';
+    let syncError = '';
     let timer = null;
     let busy = false;
     let paused = false;
@@ -78,7 +79,7 @@
 
     function freshState() {
       return { revision: 0, baseline: M.flatten(L.createEmptyLedger()), editTimes: {}, pending: null,
-        lastSync: 0, seen: 0, history: [], journal: null };
+        lastSync: 0, history: [], journal: null };
     }
 
     function persist(next) {
@@ -104,7 +105,7 @@
         if (app.canSync()) completeJournal();
       } catch (error) {
         paused = true;
-        status = '기기에 저장된 동기화 기록을 읽지 못했어요.';
+        syncError = '기기에 저장된 동기화 기록을 읽지 못했어요.';
       }
       schedule();
     }
@@ -116,7 +117,7 @@
         for (const { key } of M.diff(M.flatten(before), M.flatten(after))) editTimes[key] = Date.now();
         persist({ ...meta, editTimes });
       } catch (error) {
-        status = error.message;
+        syncError = error.message;
       }
       schedule();
     }
@@ -197,23 +198,23 @@
       if (busy || paused || !syncEnabled() || !app.canSync() || document.hidden) return;
       const previousRevision = meta.revision;
       const previousSync = meta.lastSync;
-      const previousStatus = status;
+      const previousError = syncError;
       busy = true;
       try {
         await syncOnce();
-        status = '';
+        syncError = '';
       } catch (error) {
-        status = error.message;
+        syncError = error.message;
       } finally {
         busy = false;
-        if (meta.revision !== previousRevision || status !== previousStatus || (!previousSync && meta.lastSync)) app.changed();
+        if (meta.revision !== previousRevision || syncError !== previousError || (!previousSync && meta.lastSync)) app.changed();
         exchangeGoogle();
       }
     }
 
     async function action(run) {
       if (busy) {
-        app.notice('동기화가 끝난 뒤 다시 시도해 주세요.');
+        app.notice('처리가 끝난 뒤 다시 시도해 주세요.');
         return;
       }
       busy = true;
@@ -289,18 +290,11 @@
         app.notice('신청을 보냈어요. 승인되면 자동으로 반영돼요.');
         schedule();
       }),
-      snapshot: () => ({ ...config, remote, syncEnabled: syncEnabled(), status: remoteError || status,
-        busy, lastSync: meta.lastSync, history: meta.history, seen: meta.seen }),
-      pair: (url, code) => action(async () => {
-        const result = await request('pair', { url, code });
-        config = { connected: true, url: result.url };
-        paused = false;
-        meta = freshState();
-        schedule();
-      }),
+      snapshot: () => ({ ...config, remote, syncEnabled: syncEnabled(), status: remoteError || status || ((!config.managed || bridge.isAdminBuild?.()) ? syncError : ''),
+        busy, lastSync: meta.lastSync, history: meta.history }),
       revokeDots: () => action(async () => {
         await request('revoke-dots');
-        app.notice('닷츠 연결을 해제했어요.');
+        app.notice('GPT 연결을 해제했어요.');
       }),
       disconnect: () => action(async () => {
         await request('disconnect');
@@ -308,23 +302,9 @@
         remote = {};
         remoteError = '';
         meta = freshState();
-        app.notice('이 기기의 클라우드 동기화를 해제했어요.');
+        syncError = '';
+        app.notice(config.managed ? '이 기기에서 로그아웃했어요.' : '이 기기의 서버 연결을 해제했어요.');
       }),
-      rollback: (revision) => action(async () => {
-        if (paused || !syncEnabled() || !app.canSync()) return;
-        await syncOnce();
-        await request('rollback', { revision, id: L.newId() });
-        await syncOnce();
-        app.notice('닷츠 변경을 되돌렸어요.');
-      }),
-      dismiss: (revision) => {
-        try {
-          persist({ ...meta, seen: Math.max(meta.seen, revision) });
-          app.changed();
-        } catch (error) {
-          app.notice(error.message);
-        }
-      },
     };
   }
 
