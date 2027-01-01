@@ -148,6 +148,7 @@ async function exchange(request: Request, db: D1Database, resource: string) {
     const [hash, challenge] = await Promise.all([digest(code), digest(verifier)]);
     claim = db.prepare(`UPDATE oauth_codes SET consumed_by = ? WHERE hash = ? AND client_id = ?
       AND resource = ? AND challenge = ? AND expires_at > ? AND consumed_by IS NULL
+      AND EXISTS (SELECT 1 FROM access_policy p WHERE p.user_id=oauth_codes.user_id AND p.app_channel='prod')
       AND EXISTS (SELECT 1 FROM oauth_clients WHERE id = ? AND redirect_uri = ?)`)
       .bind(accessHash, hash, clientId, resource, challenge, now, clientId, redirect);
     issue = db.prepare(`INSERT INTO oauth_tokens (hash, user_id, client_id, resource, kind, family, expires_at)
@@ -160,7 +161,8 @@ async function exchange(request: Request, db: D1Database, resource: string) {
     if (!old || !tokenPattern.test(old)) throw invalidGrant();
     const hash = await digest(old);
     claim = db.prepare(`UPDATE oauth_tokens SET consumed_by = ? WHERE hash = ? AND client_id = ?
-      AND resource = ? AND kind = 'refresh' AND expires_at > ? AND consumed_by IS NULL`)
+      AND resource = ? AND kind = 'refresh' AND expires_at > ? AND consumed_by IS NULL
+      AND EXISTS (SELECT 1 FROM access_policy p WHERE p.user_id=oauth_tokens.user_id AND p.app_channel='prod')`)
       .bind(accessHash, hash, clientId, resource, now);
     issue = db.prepare(`INSERT INTO oauth_tokens (hash, user_id, client_id, resource, kind, family, expires_at)
       SELECT ?, user_id, client_id, resource, 'access', family, ? FROM oauth_tokens WHERE hash = ? AND consumed_by = ?
@@ -204,8 +206,9 @@ export async function bearerHash(request: Request) {
 export async function mcpUser(request: Request, db: D1Database, origin: string) {
   const hash = await bearerHash(request);
   if (!hash) return null;
-  return db.prepare(`SELECT user_id FROM oauth_tokens WHERE hash = ? AND kind = 'access'
-    AND resource = ? AND expires_at > ?`).bind(hash, `${origin}/mcp`, Date.now()).first<string>("user_id");
+  return db.prepare(`SELECT t.user_id FROM oauth_tokens t JOIN access_policy p ON p.user_id=t.user_id
+    WHERE t.hash=? AND t.kind='access' AND t.resource=? AND t.expires_at>? AND p.app_channel='prod'`)
+    .bind(hash, `${origin}/mcp`, Date.now()).first<string>("user_id");
 }
 
 export async function deviceUser(request: Request, db: D1Database) {
@@ -216,18 +219,23 @@ export async function deviceUser(request: Request, db: D1Database) {
 }
 
 export async function pairDevice(request: Request, db: D1Database) {
-  const input = z.object({ code: z.string().trim().regex(tokenPattern) }).safeParse(await readJson(request));
+  const input = z.object({ code: z.string().trim().regex(tokenPattern), channel: z.enum(["prod", "dev"]).default("prod") })
+    .safeParse(await readJson(request));
   if (!input.success) throw new Problem(400, "invalid_pairing", "앱 연결 코드를 확인해 주세요.");
   const token = randomToken();
   const [hash, pairingHash] = await Promise.all([digest(token), digest(input.data.code)]);
   const now = Date.now();
   const [claimed] = await db.batch([
     db.prepare(`UPDATE pairing_codes SET consumed_by = ? WHERE hash = ? AND purpose = 'device'
-      AND expires_at > ? AND consumed_by IS NULL`).bind(hash, pairingHash, now),
-    db.prepare(`INSERT INTO device_tokens (hash, user_id, created_at)
-      SELECT ?, user_id, ? FROM pairing_codes WHERE hash = ? AND consumed_by = ?`).bind(hash, now, pairingHash, hash),
-    db.prepare(`INSERT OR IGNORE INTO access_policy(user_id, cloud, dots)
-      SELECT user_id, 'approved', 'approved' FROM device_tokens WHERE hash=?`).bind(hash),
+      AND expires_at > ? AND consumed_by IS NULL
+      AND COALESCE((SELECT p.app_channel FROM access_policy p WHERE p.user_id=pairing_codes.user_id),'prod')=?`)
+      .bind(hash, pairingHash, now, input.data.channel),
+    db.prepare(`INSERT OR IGNORE INTO access_policy(user_id, app_channel, cloud, dots)
+      SELECT user_id, ?, 'approved', 'approved' FROM pairing_codes WHERE hash=? AND consumed_by=?`)
+      .bind(input.data.channel, pairingHash, hash),
+    db.prepare(`INSERT INTO device_tokens(hash,user_id,created_at,app_channel)
+      SELECT ?, user_id, ?, ? FROM pairing_codes WHERE hash=? AND consumed_by=?`)
+      .bind(hash, now, input.data.channel, pairingHash, hash),
   ]);
   if (claimed.meta.changes !== 1) throw new Problem(400, "invalid_pairing", "코드가 만료되었거나 이미 사용됐어요.");
   return json({ token });

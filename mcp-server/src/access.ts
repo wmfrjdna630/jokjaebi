@@ -54,7 +54,8 @@ export function stale() {
 
 export function requireAccess(p: Policy, c: Config, service: "vision" | "cloud" | "dots") {
   if (p.blocked || p[service] !== "approved" || (service === "dots" && p.cloud !== "approved")) {
-    throw new Problem(403, "not_approved", "설정에서 서비스 승인 상태를 확인해 주세요.");
+    const label = service === "vision" ? "사진 인식" : "GPT 연동";
+    throw new Problem(403, "not_approved", `설정에서 ${label} 승인 상태를 확인해 주세요.`);
   }
   if (c.maintenance) throw new Problem(503, "maintenance", "서버 점검 중이에요. 기기에는 계속 기록할 수 있어요.");
   if (service === "vision" && !visionReady(c, p)) throw unavailable();
@@ -86,31 +87,36 @@ const application = z.strictObject({
 export async function apply(request: Request, db: D1Database, existing?: string) {
   const input = application.safeParse(await readJson(request));
   if (!input.success) throw new Problem(400, "invalid_application", "별명과 신청 내용을 확인해 주세요.");
-  const { nickname, memo, service, channel = "prod" } = input.data;
+  const { nickname, memo, service } = input.data;
   const now = Date.now();
   const user = existing ?? crypto.randomUUID();
   const version = crypto.randomUUID();
   let token: string | undefined;
   if (!existing) {
+    const channel = input.data.channel ?? "prod";
     token = randomToken();
     await db.batch([
       db.prepare("INSERT INTO users(id,created_at) VALUES (?,?)").bind(user, now),
       db.prepare("INSERT INTO ledgers(user_id) VALUES (?)").bind(user),
-      db.prepare("INSERT INTO device_tokens(hash,user_id,created_at) VALUES (?,?,?)").bind(await digest(token), user, now),
       db.prepare(`INSERT INTO access_policy(user_id,nickname,memo,app_channel,requested_at,vision,cloud,dots,version)
         VALUES (?,?,?,?,?,?,?,?,?)`).bind(user, nickname, memo, channel, now, service === "vision" ? "pending" : "none",
           service !== "vision" ? "pending" : "none", service === "dots" ? "pending" : "none", version),
+      db.prepare("INSERT INTO device_tokens(hash,user_id,created_at,app_channel) VALUES (?,?,?,?)")
+        .bind(await digest(token), user, now, channel),
     ]);
   } else {
     const p = await policy(db, user);
     if (p.blocked) throw new Problem(403, "blocked", "이 계정은 신청할 수 없어요.");
+    if (p.app_channel === "admin" || (input.data.channel && input.data.channel !== p.app_channel)) {
+      throw new Problem(403, "invalid_app_channel", "현재 앱에서는 이 계정으로 서비스를 신청할 수 없어요.");
+    }
     if (p[service] === "approved" || p[service] === "pending") throw stale();
     p[service] = "pending";
     if (service === "dots" && p.cloud !== "approved") p.cloud = "pending";
     const updated = await db.prepare(`UPDATE access_policy SET nickname=CASE WHEN EXISTS (
       SELECT 1 FROM google_identities WHERE user_id=access_policy.user_id) THEN nickname ELSE ? END,
-      memo=?,app_channel=?,requested_at=?,vision=?,cloud=?,dots=?,version=?
-      WHERE user_id=? AND version=?`).bind(nickname, memo, channel, now, p.vision, p.cloud, p.dots, version, user, p.version).run();
+      memo=?,requested_at=?,vision=?,cloud=?,dots=?,version=?
+      WHERE user_id=? AND version=?`).bind(nickname, memo, now, p.vision, p.cloud, p.dots, version, user, p.version).run();
     if (!updated.meta.changes) throw stale();
   }
   return json({ ...await status(db, user), token });

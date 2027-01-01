@@ -293,7 +293,7 @@ export function createServer(store: Store) {
       return { ledger: next, result: { spendBudget: next.spendBudget, reminder: next.reminder } };
     });
   server.registerTool("rollback_last_change", {
-    description: "최근 닷츠 변경을 되돌려요. 영향받은 항목에 더 최근 편집이 있으면 원본을 보존하고 안내해요.",
+    description: "최근 GPT 변경을 되돌려요. 영향받은 항목에 더 최근 편집이 있으면 원본을 보존하고 안내해요.",
     inputSchema: rollbackSchema, annotations: { destructiveHint: true, openWorldHint: false },
   }, async (args) => {
     try {

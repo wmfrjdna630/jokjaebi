@@ -135,7 +135,7 @@ function dotsReturn(dots: Dots, origin: string, params: Record<string, string>, 
   return redirectTo(callback, cookie);
 }
 
-const dotsUnavailable = () => page("<h1>닷츠 연결을 확인해 주세요</h1><p>족제비 가계부 앱에서 같은 Google 계정으로 로그인한 뒤 닷츠 연동을 신청하고 승인을 받아주세요.</p>", 403);
+const dotsUnavailable = () => page("<h1>GPT 연결을 확인해 주세요</h1><p>실사용 족제비 가계부 앱에서 같은 Google 계정으로 로그인한 뒤 GPT 연동을 신청하고 승인을 받아 주세요.</p>", 403);
 
 type Consent = { dots: Dots; user: string; version: string };
 
@@ -171,13 +171,14 @@ export async function googleCallback(request: Request, env: Env, url: URL, origi
   }
   const dots = payload.request as Dots;
   const allowed = await env.DB.prepare(`SELECT p.user_id, p.version FROM google_identities g
-    JOIN access_policy p ON p.user_id=g.user_id CROSS JOIN service_config c
-    WHERE g.google_sub=? AND p.dots='approved' AND p.cloud='approved' AND p.blocked=0 AND c.id=1 AND c.maintenance=0`)
+    JOIN access_policy p ON p.user_id=g.user_id AND p.app_channel=g.app_channel CROSS JOIN service_config c
+    WHERE g.google_sub=? AND g.app_channel='prod'
+    AND p.dots='approved' AND p.cloud='approved' AND p.blocked=0 AND c.id=1 AND c.maintenance=0`)
     .bind(profile.sub).first<{ user_id: string; version: string }>();
   if (!allowed) return dotsUnavailable();
   const consentBrowser = randomToken();
   const consent = await saveState(env.DB, "consent", { dots, user: allowed.user_id, version: allowed.version }, consentBrowser);
-  const response = page(`<h1>족제비 가계부 연결</h1><p>${escape(profile.email)}</p>
+  const response = page(`<h1>족제비 가계부 GPT 연결</h1><p>${escape(profile.email)}</p>
     <p>허용하면 ChatGPT가 가계부를 조회하고 기록을 등록·수정·삭제할 수 있어요.</p>
     <form method="post" action="/oauth/authorize"><input type="hidden" name="consent" value="${consent}">
     <button name="decision" value="approve">허용</button><button name="decision" value="deny">취소</button></form>`,
@@ -199,7 +200,8 @@ export async function confirmDots(request: Request, env: Env, origin: string, in
   if (decision === "deny") return dotsReturn(dots, origin, { error: "access_denied" }, cleared);
   const code = randomToken();
   const inserted = await env.DB.prepare(`INSERT INTO oauth_codes(hash,user_id,client_id,resource,challenge,expires_at)
-    SELECT ?,p.user_id,?,?,?,? FROM access_policy p CROSS JOIN service_config c WHERE p.user_id=? AND p.version=?
+    SELECT ?,p.user_id,?,?,?,? FROM access_policy p JOIN google_identities g ON g.user_id=p.user_id AND g.app_channel=p.app_channel
+    CROSS JOIN service_config c WHERE p.user_id=? AND p.version=? AND p.app_channel='prod'
     AND p.dots='approved' AND p.cloud='approved' AND p.blocked=0 AND c.id=1 AND c.maintenance=0`)
     .bind(await digest(code), dots.clientId, `${origin}/mcp`, dots.challenge, Date.now() + 3 * minute, user, version).run();
   return inserted.meta.changes ? dotsReturn(dots, origin, { code }, cleared) : dotsUnavailable();
@@ -215,22 +217,20 @@ async function linkDevice(env: Env, app: App, profile: Profile, tokenHash: strin
   if (app.channel === "admin" && !owner) throw ownerOnly();
   const [linked, legacy, canonical] = await Promise.all([
     db.prepare(`SELECT g.user_id,p.tier FROM google_identities g JOIN access_policy p ON p.user_id=g.user_id
-      WHERE g.google_sub=?`).bind(profile.sub).first<{ user_id: string; tier: string }>(),
-    app.legacyHash ? db.prepare(`SELECT d.user_id,p.tier,g.google_sub FROM device_tokens d
-      JOIN access_policy p ON p.user_id=d.user_id LEFT JOIN google_identities g ON g.user_id=d.user_id WHERE d.hash=?`)
-      .bind(app.legacyHash).first<{ user_id: string; tier: string; google_sub: string | null }>() : null,
-    owner ? db.prepare(`SELECT p.user_id,g.google_sub FROM access_policy p LEFT JOIN google_identities g ON g.user_id=p.user_id
-      WHERE p.tier='OWNER' ORDER BY COALESCE(p.requested_at,0),p.user_id LIMIT 1`)
-      .first<{ user_id: string; google_sub: string | null }>() : null,
+      WHERE g.google_sub=? AND g.app_channel=?`).bind(profile.sub, app.channel).first<{ user_id: string; tier: string }>(),
+    app.legacyHash ? db.prepare(`SELECT d.user_id,p.tier,g.google_sub FROM device_tokens d JOIN access_policy p ON p.user_id=d.user_id
+      LEFT JOIN google_identities g ON g.user_id=d.user_id AND g.app_channel=d.app_channel WHERE d.hash=? AND d.app_channel=?`)
+      .bind(app.legacyHash, app.channel).first<{ user_id: string; tier: string; google_sub: string | null }>() : null,
+    app.channel === "admin" ? db.prepare(`SELECT p.user_id FROM access_policy p
+      WHERE p.app_channel='admin' AND p.tier='OWNER' AND NOT EXISTS (SELECT 1 FROM google_identities g WHERE g.user_id=p.user_id)
+      ORDER BY COALESCE(p.requested_at,0),p.user_id LIMIT 1`).first<string>("user_id") : null,
   ]);
   if (linked?.tier === "OWNER" && !owner) throw ownerOnly();
-  if (canonical?.google_sub && canonical.google_sub !== profile.sub) throw mismatch();
-  if (linked && canonical && linked.user_id !== canonical.user_id) throw mismatch();
   if (legacy?.google_sub && legacy.google_sub !== profile.sub) throw mismatch();
   if (!owner && legacy?.tier === "OWNER") throw ownerOnly();
-  if (!owner && linked && legacy && linked.user_id !== legacy.user_id) throw mismatch();
+  if (linked && legacy && linked.user_id !== legacy.user_id) throw mismatch();
 
-  const existing = linked?.user_id ?? canonical?.user_id ?? legacy?.user_id;
+  const existing = linked?.user_id ?? canonical ?? legacy?.user_id;
   const user = existing ?? crypto.randomUUID();
   const now = Date.now();
   const name = profile.name?.trim() || profile.email;
@@ -241,14 +241,17 @@ async function linkDevice(env: Env, app: App, profile: Profile, tokenHash: strin
       db.prepare("INSERT INTO access_policy(user_id,nickname,app_channel) VALUES (?,?,?)").bind(user, name.slice(0, 25), app.channel));
   }
   if (!linked) {
-    statements.push(db.prepare("INSERT INTO google_identities VALUES (?,?,?,?,?)").bind(profile.sub, user, profile.email, name, now));
+    statements.push(db.prepare(`INSERT INTO google_identities(google_sub,app_channel,user_id,email,display_name,linked_at)
+      VALUES (?,?,?,?,?,?)`).bind(profile.sub, app.channel, user, profile.email, name, now));
   } else {
-    statements.push(db.prepare("UPDATE google_identities SET email=?,display_name=? WHERE google_sub=?")
-      .bind(profile.email, name, profile.sub));
+    statements.push(db.prepare("UPDATE google_identities SET email=?,display_name=? WHERE google_sub=? AND app_channel=?")
+      .bind(profile.email, name, profile.sub, app.channel));
   }
-  if (owner && (!linked || linked.tier !== "OWNER")) {
-    statements.push(db.prepare(`UPDATE access_policy SET tier='OWNER',vision='approved',cloud='approved',dots='approved',version=?
-      WHERE user_id=? AND blocked=0`).bind(crypto.randomUUID(), user));
+  const activateAdmin = app.channel === "admin" && linked?.tier !== "OWNER";
+  const activateProd = app.channel === "prod" && owner && !linked;
+  if (activateAdmin || activateProd) {
+    statements.push(db.prepare(`UPDATE access_policy SET tier=?,vision='approved',cloud='approved',dots='approved',version=?
+      WHERE user_id=? AND blocked=0`).bind(activateAdmin ? "OWNER" : "VIP", crypto.randomUUID(), user));
   }
   statements.push(db.prepare(`INSERT INTO device_tokens(hash,user_id,created_at,google_sub,app_channel) VALUES (?,?,?,?,?)`)
     .bind(tokenHash, user, now, profile.sub, app.channel));
