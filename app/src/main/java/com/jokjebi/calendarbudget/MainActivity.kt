@@ -373,13 +373,13 @@ class MainActivity : Activity() {
         fun versionCode(): Int = BuildConfig.VERSION_CODE
 
         @JavascriptInterface
-        fun getBatchGeminiSettings(): String = if (BuildConfig.IS_TEST_ENV) gemini.settingsForWeb() else "{}"
+        fun getBatchGeminiSettings(): String = "{}"
 
         @JavascriptInterface
-        fun saveBatchGeminiSettings(key: String, model: String): String = if (BuildConfig.IS_TEST_ENV) gemini.saveSettings(key, model) else "사용할 수 없어요."
+        fun saveBatchGeminiSettings(key: String, model: String): String = "사용할 수 없어요."
 
         @JavascriptInterface
-        fun clearBatchGeminiKey(): Boolean = BuildConfig.IS_TEST_ENV && gemini.clearKey()
+        fun clearBatchGeminiKey(): Boolean = false
 
         @JavascriptInterface
         fun pickBatchImages() = runOnUiThread { openBatchImagePicker() }

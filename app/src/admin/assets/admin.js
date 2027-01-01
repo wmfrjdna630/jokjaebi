@@ -2,9 +2,11 @@
   'use strict';
 
   const services = { cloud: '클라우드', dots: '닷츠', vision: '사진 인식' };
+  const channels = { prod: '실사용', dev: '테스트', admin: '관리자' };
   const states = { approved: '승인됨', pending: '대기', denied: '거절됨', none: '미신청' };
   const events = { approve: '승인', deny: '거절', revoke: '해제', block: '계정 차단', unblock: '차단 해제',
     limits: '등급·한도 변경', key_replace: '키 등록·교체', key_clear: '키 삭제', config: '운영 설정 변경',
+    owner_device: '관리자 기기 연결',
     ok: '인식 성공', parse: '결과 형식 오류', timeout: '시간 초과', network: '연결 오류', pending: '처리 중',
     conflict: '동기화 충돌', 402: '402 크레딧 부족', 429: '429 호출 제한' };
   const time = value => value ? new Date(value).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' }) : '기록 없음';
@@ -91,9 +93,16 @@
       const tabs = ['승인함', '사용자', '설정', '진단'].map(name => button(
         name === '승인함' ? `승인함 ${pending.length}` : name, () => { tab = name; render(); }, name === tab ? 'btn-primary' : ''));
       const c = data.config;
+      const ownConnected = cloud.snapshot().connected;
       content.replaceChildren(
         row(heading(`사진 인식 ${c.enabled ? 'ON' : 'OFF'} · ${c.maintenance ? '점검 중' : '정상 운영'}`),
           button('새로고침', () => request('dashboard'))),
+        !ownConnected && row(hint('이 관리자 기기가 아직 본인 계정에 연결되지 않았어요.'),
+          button('내 기기 즉시 연결', async () => {
+            if (busy || closed) return;
+            await cloud.connectOwner(owner);
+            if (!closed) request('dashboard');
+          }, 'btn-primary')),
         hint(`오늘 ${data.counts.today}/${c.total_daily}회 · 이번 달 ${data.counts.this_month}/${c.total_monthly}회 (한국 시간)`),
         actions(...tabs));
       if (tab === '설정') settings(c);
@@ -108,9 +117,10 @@
 
     function member(u) {
       const label = `${u.nickname || '기존 계정'} · ${u.user_id.slice(0, 8)}`;
+      const channelLabel = channels[u.app_channel] || u.app_channel || '실사용';
       const save = (action, more = {}) => request('users', { user: u.user_id, version: u.version, action, ...more });
       const box = el('section', { className: 'panel settings-stack' }, [
-        heading(label), hint(`${u.tier} · ${u.blocked ? '차단됨' : '신청 ' + time(u.requested_at)}`), u.memo && hint(u.memo),
+        heading(`[${channelLabel}] ${label}`), hint(`${u.tier} · ${u.blocked ? '차단됨' : '신청 ' + time(u.requested_at)}`), u.memo && hint(u.memo),
       ]);
       for (const [key, title] of Object.entries(services)) {
         const state = u[key];

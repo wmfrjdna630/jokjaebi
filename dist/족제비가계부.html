@@ -4327,7 +4327,18 @@ body.is-test-build .app-header {
         if (!bridge.isAdminBuild?.() || !['dashboard', 'users', 'ai-config'].includes(name)) throw new Error('관리자 인증이 필요해요.');
         return request(name, body);
       },
+      connectOwner: (owner) => action(async () => {
+        if (!bridge.isAdminBuild?.()) throw new Error('관리자 앱에서만 사용할 수 있어요.');
+        remote = await request('owner-device', { owner });
+        remoteError = '';
+        paused = false;
+        meta = freshState();
+        config = { ...config, connected: true };
+        app.notice('관리자 계정으로 바로 연결했어요.');
+        schedule(0);
+      }),
       apply: (nickname, memo, service) => action(async () => {
+        if (bridge.isAdminBuild?.()) throw new Error('관리자 앱은 신청 없이 관리자 계정 즉시 연결을 사용해 주세요.');
         remote = await request('apply', { nickname, memo, service });
         remoteError = '';
         if (!config.connected) {
@@ -4399,7 +4410,7 @@ body.is-test-build .app-header {
   const isTestBuild = Boolean(isAndroidApp && typeof bridge.isTestBuild === 'function' && bridge.isTestBuild());
 
   const isAdmin = Boolean(bridge?.isAdminBuild?.());
-  const managed = isAndroidApp && !isTestBuild;
+  const managed = isAndroidApp;
   const state = {
     ledger: L.createEmptyLedger(),
     page: 'CALENDAR',
@@ -5715,14 +5726,6 @@ body.is-test-build .app-header {
     els.pageBody.appendChild(reminderPanel);
 
     if (supportsAutoDetect) els.pageBody.appendChild(renderAutoDetectSettings());
-    if (isTestBuild && supportsImageImport) {
-      els.pageBody.appendChild(el('section', { className: 'panel mt-12' }, [
-        el('div', { className: 'row-between' }, [
-          el('h2', { className: 'heading-md', text: 'Gemini 캡처 인식' }),
-          el('button', { type: 'button', className: 'btn btn-compact', text: 'API 키·모델', onClick: openGeminiSettings }),
-        ]),
-      ]));
-    }
 
     const backupPanel = el('section', { className: 'panel mt-12' }, [
       el('h2', { className: 'heading-md', text: '데이터 백업' }),
@@ -5827,9 +5830,58 @@ body.is-test-build .app-header {
     });
   }
 
+  function openOwnerConnect() {
+    if (!isAdmin || !cloud) return;
+    const owner = el('input', { type: 'password', className: 'field-input', maxlength: 128, autocomplete: 'off', placeholder: '관리자 인증값' });
+    openModal({
+      title: '관리자 계정 즉시 연결',
+      positive: '연결',
+      bodyNodes: [
+        el('p', { text: '관리자 인증값으로 본인(OWNER) 계정을 신청 절차 없이 바로 활성화해요. 사진 인식·클라우드 동기화·닷츠 연동이 즉시 켜집니다.' }),
+        batchField('관리자 인증값', owner),
+      ],
+      onPositive: () => {
+        const token = owner.value.trim();
+        owner.value = '';
+        if (!token) throw new Error('관리자 인증값을 입력해 주세요.');
+        cloud.connectOwner(token);
+      },
+    });
+  }
+
   function renderApplications(panel, { remote, connected, busy }) {
     const labels = { none: '미신청', pending: '승인 대기 중', approved: '승인됨', denied: '거절됨' };
     const box = el('div', { className: 'settings-stack service-access' });
+    if (isAdmin) {
+      if (!connected) {
+        box.appendChild(el('p', { className: 'field-hint', text: '관리자 앱은 별도 신청 없이 관리자 인증만으로 본인 계정에 바로 연결해 사진 인식·동기화·닷츠를 테스트할 수 있어요.' }));
+        box.appendChild(el('div', { className: 'period-card-actions' }, [
+          el('button', { type: 'button', className: 'btn btn-primary btn-compact', text: '관리자 계정 즉시 연결', onClick: openOwnerConnect, disabled: busy }),
+        ]));
+      } else {
+        if (remote.id) box.appendChild(el('div', { className: 'muted-text', text: `${remote.nickname || '관리자'} (OWNER) · ${remote.id}` }));
+        for (const [key, label] of Object.entries(services)) {
+          const value = remote[key] || 'approved';
+          const status = key === 'vision' && value === 'approved' && !remote.visionReady ? '키 미등록 · 일시 중지' : (labels[value] || '승인됨');
+          box.appendChild(el('div', { className: 'setting-row' }, [
+            el('div', {}, [el('strong', { text: label }), el('div', { className: 'muted-text', text: status })]),
+          ]));
+        }
+        if (remote.dots === 'approved') {
+          box.appendChild(el('p', { className: 'field-hint', text: '닷츠는 연결 코드를 발급한 뒤 ChatGPT에서 연결을 승인해 주세요.' }));
+          box.appendChild(cloudButton('닷츠 세션 해제', () => openConfirmDialog('닷츠 세션 해제',
+            '모든 닷츠 연결을 끊을까요? 다시 연결하려면 새 코드를 발급하세요.', '해제', () => cloud.revokeDots()), busy));
+        }
+        box.appendChild(el('div', { className: 'period-card-actions' }, [
+          cloudButton('상태 새로고침', cloud.refresh, busy),
+          cloudButton('이 기기 연결 해제', () => openConfirmDialog('기기 연결 해제',
+            '이 기기의 관리자 연결 정보를 지울까요? 서버 기록은 유지되며 언제든 다시 즉시 연결할 수 있어요.',
+            '연결 해제', () => cloud.disconnect(), true), busy),
+        ]));
+      }
+      panel.appendChild(box);
+      return;
+    }
     if (remote.id) box.appendChild(el('div', { className: 'muted-text', text: `${remote.nickname || '기존 계정'} · ${remote.id}` }));
     if (remote.blocked) box.appendChild(el('strong', { text: '이 계정은 이용이 제한됐어요.' }));
     else if (!connected || remote.id) {
@@ -6702,10 +6754,13 @@ body.is-test-build .app-header {
     function refresh() {
       const image = tab === 'image';
       const busy = Boolean(batchRequest);
-      const remote = cloud?.snapshot().remote;
-      const hasKey = managed ? remote?.vision === 'approved' && remote.visionReady && !remote.blocked && !remote.maintenance
-        : supportsImageImport && JSON.parse(bridge.getBatchGeminiSettings()).hasKey;
-      keyHint.textContent = !managed ? '설정의 Gemini 캡처 인식에서 API 키를 등록해 주세요.'
+      const snapshot = cloud?.snapshot();
+      const remote = snapshot?.remote;
+      const hasKey = remote?.vision === 'approved' && remote.visionReady && !remote.blocked && !remote.maintenance;
+      keyHint.textContent = isAdmin
+        ? (!snapshot?.connected
+          ? '설정에서 [관리자 계정 즉시 연결] 후 사진 인식을 사용할 수 있어요.'
+          : '관리자 운영 → 설정에서 Gemini API 키를 등록하고 사진 인식을 켜 주세요.')
         : remote?.vision === 'approved' ? '사진 인식을 잠시 이용할 수 없어요. 결과 붙여넣기는 가능해요.'
         : '설정에서 사진 인식을 신청하고 승인 상태를 확인해 주세요.';
       textError.textContent = '';

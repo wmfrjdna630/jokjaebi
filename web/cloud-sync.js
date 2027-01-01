@@ -233,7 +233,18 @@
         if (!bridge.isAdminBuild?.() || !['dashboard', 'users', 'ai-config'].includes(name)) throw new Error('관리자 인증이 필요해요.');
         return request(name, body);
       },
+      connectOwner: (owner) => action(async () => {
+        if (!bridge.isAdminBuild?.()) throw new Error('관리자 앱에서만 사용할 수 있어요.');
+        remote = await request('owner-device', { owner });
+        remoteError = '';
+        paused = false;
+        meta = freshState();
+        config = { ...config, connected: true };
+        app.notice('관리자 계정으로 바로 연결했어요.');
+        schedule(0);
+      }),
       apply: (nickname, memo, service) => action(async () => {
+        if (bridge.isAdminBuild?.()) throw new Error('관리자 앱은 신청 없이 관리자 계정 즉시 연결을 사용해 주세요.');
         remote = await request('apply', { nickname, memo, service });
         remoteError = '';
         if (!config.connected) {

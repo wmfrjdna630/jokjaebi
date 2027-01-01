@@ -25,10 +25,10 @@ internal class CloudSync(context: Context) {
     fun settings(): String = runCatching {
         val config = readCredentials()
         JSONObject().put("connected", config != null).put("url", config?.origin ?: DEFAULT_ORIGIN)
-            .put("managed", !BuildConfig.IS_TEST_ENV).toString()
+            .put("managed", true).toString()
     }.getOrElse {
-        JSONObject().put("connected", false).put("url", DEFAULT_ORIGIN).put("managed", !BuildConfig.IS_TEST_ENV)
-            .put("error", "클라우드 인증 정보를 읽지 못했어요. 새 연결 코드를 발급해 주세요.").toString()
+        JSONObject().put("connected", false).put("url", DEFAULT_ORIGIN).put("managed", true)
+            .put("error", "클라우드 인증 정보를 읽지 못했어요. 다시 연결해 주세요.").toString()
     }
 
     @Synchronized
@@ -43,13 +43,25 @@ internal class CloudSync(context: Context) {
 
     fun perform(action: String, raw: String): JSONObject = try {
         val data = JSONObject(raw)
-        if (BuildConfig.IS_ADMIN_APP && action in setOf("dashboard", "users", "ai-config")) {
+        if (BuildConfig.IS_ADMIN_APP && action == "owner-device") {
+            val owner = data.remove("owner") as? String ?: fail("관리자 인증이 필요해요.")
+            if (!Regex("[A-Za-z0-9_+=/-]{32,128}").matches(owner)) fail("관리자 인증값을 확인해 주세요.")
+            val result = request(DEFAULT_ORIGIN, "/api/admin/owner-device", data, owner)
+            val token = result.remove("token") as? String ?: fail("관리자 기기 연결에 실패했어요.")
+            if (!TOKEN.matches(token)) fail("기기 인증 정보를 확인해 주세요.")
+            synchronized(this) {
+                state.delete()
+                writeCredentials(Config(DEFAULT_ORIGIN, token))
+            }
+            result
+        } else if (BuildConfig.IS_ADMIN_APP && action in setOf("dashboard", "users", "ai-config")) {
             val owner = data.remove("owner") as? String ?: fail("관리자 인증이 필요해요.")
             if (!Regex("[A-Za-z0-9_+=/-]{32,128}").matches(owner)) fail("관리자 인증값을 확인해 주세요.")
             request(DEFAULT_ORIGIN, "/api/admin/$action", data, owner)
         } else if (action == "public") {
             request(DEFAULT_ORIGIN, "/api/public", JSONObject())
-        } else if (action == "apply" && !BuildConfig.IS_TEST_ENV && readCredentials() == null) {
+        } else if (action == "apply" && !BuildConfig.IS_ADMIN_APP && readCredentials() == null) {
+            data.put("channel", if (BuildConfig.IS_TEST_ENV) "dev" else "prod")
             val result = request(DEFAULT_ORIGIN, "/api/register", data)
             val token = result.remove("token") as? String ?: fail("기기 등록에 실패했어요.")
             if (!TOKEN.matches(token)) fail("기기 인증 정보를 확인해 주세요.")
@@ -58,22 +70,13 @@ internal class CloudSync(context: Context) {
                 writeCredentials(Config(DEFAULT_ORIGIN, token))
             }
             result
-        } else if (action == "pair" && BuildConfig.IS_TEST_ENV) {
-            if (runCatching { readCredentials() }.getOrNull() != null) fail("이미 연결된 계정이 있어요.")
-            val origin = normalizeOrigin(data.optString("url"))
-            val code = data.optString("code").trim()
-            if (!TOKEN.matches(code)) fail("앱 연결 코드를 확인해 주세요.")
-            val paired = request(origin, "/api/device/pair", JSONObject().put("code", code))
-            val token = paired.optString("token")
-            if (!TOKEN.matches(token)) fail("서버에서 올바른 앱 인증 정보를 받지 못했어요.")
-            synchronized(this) {
-                state.delete()
-                writeCredentials(Config(origin, token))
-            }
-            JSONObject().put("url", origin)
         } else {
             val config = readCredentials() ?: fail("클라우드 계정을 먼저 연결해 주세요.")
-            if (!BuildConfig.IS_TEST_ENV && config.origin != DEFAULT_ORIGIN) fail("공식 서버 연결을 확인해 주세요.")
+            if (config.origin != DEFAULT_ORIGIN) fail("공식 서버 연결을 확인해 주세요.")
+            if (action == "apply") {
+                if (BuildConfig.IS_ADMIN_APP) fail("관리자 앱은 신청 대신 관리자 계정 즉시 연결을 사용해 주세요.")
+                data.put("channel", if (BuildConfig.IS_TEST_ENV) "dev" else "prod")
+            }
             val path = when (action) {
                 "status" -> "/api/status"
                 "apply" -> "/api/apply"
