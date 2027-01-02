@@ -172,7 +172,12 @@ async function exchange(request: Request, db: D1Database, resource: string) {
   } else {
     throw new Problem(400, "unsupported_grant_type", "지원하지 않는 OAuth 요청이에요.");
   }
-  const [claimed] = await db.batch([claim, issue]);
+  const [claimed] = await db.batch([
+    claim,
+    issue,
+    db.prepare("DELETE FROM oauth_codes WHERE expires_at <= ?").bind(now),
+    db.prepare("DELETE FROM oauth_tokens WHERE expires_at <= ?").bind(now),
+  ]);
   if (claimed.meta.changes !== 1) {
     if (grant === "refresh_token") {
       const hash = await digest(params.get("refresh_token")!);
@@ -236,6 +241,7 @@ export async function pairDevice(request: Request, db: D1Database) {
     db.prepare(`INSERT INTO device_tokens(hash,user_id,created_at,app_channel)
       SELECT ?, user_id, ?, ? FROM pairing_codes WHERE hash=? AND consumed_by=?`)
       .bind(hash, now, input.data.channel, pairingHash, hash),
+    db.prepare("DELETE FROM pairing_codes WHERE expires_at <= ?").bind(now),
   ]);
   if (claimed.meta.changes !== 1) throw new Problem(400, "invalid_pairing", "코드가 만료되었거나 이미 사용됐어요.");
   return json({ token });

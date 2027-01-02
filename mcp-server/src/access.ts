@@ -87,6 +87,9 @@ const application = z.strictObject({
 });
 
 export async function apply(request: Request, db: D1Database, existing?: string) {
+  if ((await configuration(db)).maintenance) {
+    throw new Problem(503, "maintenance", "서버 점검 중이에요. 기기에는 계속 기록할 수 있어요.");
+  }
   const input = application.safeParse(await readJson(request));
   if (!input.success) throw new Problem(400, "invalid_application", "별명과 신청 내용을 확인해 주세요.");
   const { nickname, memo, service } = input.data;

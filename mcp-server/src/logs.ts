@@ -172,8 +172,14 @@ export async function queryAdminLogs(request: Request, db: D1Database) {
 export async function clearAdminLogs(request: Request, db: D1Database) {
   const parsed = z.strictObject({ scope: z.enum(["dev", "non_error", "before_7d"]) }).safeParse(await readJson(request));
   if (!parsed.success) throw badLogs();
+  const now = Date.now();
   const conditions = { dev: "app_channel='dev'", non_error: "level<>'ERROR'", before_7d: "created_at<?" };
-  const query = db.prepare("DELETE FROM app_logs WHERE " + conditions[parsed.data.scope]);
-  const deleted = await (parsed.data.scope === "before_7d" ? query.bind(Date.now() - 7 * day) : query).run();
+  const baseQuery = db.prepare("DELETE FROM app_logs WHERE " + conditions[parsed.data.scope]);
+  const deleteStmt = parsed.data.scope === "before_7d" ? baseQuery.bind(now - 7 * day) : baseQuery;
+  const [deleted] = await db.batch([
+    deleteStmt,
+    db.prepare("INSERT INTO operations(id,user_id,created_at,kind,result) VALUES (?,NULL,?,'admin',?)")
+      .bind(crypto.randomUUID(), now, `clear_logs_${parsed.data.scope}`),
+  ]);
   return json({ deleted: deleted.meta.changes });
 }

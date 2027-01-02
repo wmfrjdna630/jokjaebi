@@ -1,0 +1,51 @@
+{
+  "schema_version": "1.0",
+  "audit_id": "YYYYMMDD-scope",
+  "created_at": "YYYY-MM-DDTHH:MM:SSZ",
+  "updated_at": "YYYY-MM-DDTHH:MM:SSZ",
+  "target_root": ".",
+  "git_head": "unknown",
+  "mode": "full",
+  "scope_notes": "",
+  "current_phase": "phase_0_preflight",
+  "safety_isolation": {
+    "production_targeted": false,
+    "synthetic_data_only": true,
+    "environment_notes": ""
+  },
+  "capabilities": {
+    "unit_test_runner": { "available": false, "tool": "", "notes": "" },
+    "web_runtime": { "available": false, "tool": "", "notes": "" },
+    "android_emulator": { "available": false, "serial": "", "notes": "" },
+    "api_cli_runtime": { "available": false, "tool": "", "notes": "" },
+    "python3": { "available": false, "notes": "" }
+  },
+  "phases": {
+    "phase_0_preflight": "pending",
+    "phase_1_context": "pending",
+    "phase_2_plan": "pending",
+    "phase_3_static_and_tests": "pending",
+    "phase_4_runtime": "pending",
+    "phase_5_triage": "pending",
+    "phase_6_report": "pending",
+    "phase_7_approval_gate": "pending"
+  },
+  "domains": {
+    "A_context_and_spec": { "status": "pending", "reason": "" },
+    "B_security": { "status": "pending", "standards": [], "reason": "" },
+    "C_logic_and_tests": { "status": "pending", "reason": "" },
+    "D_ux_and_a11y": { "status": "pending", "reason": "" },
+    "E_performance_reliability": { "status": "pending", "reason": "" }
+  },
+  "reviewed_files": {},
+  "open_questions": [],
+  "findings_summary": {
+    "total_candidates": 0,
+    "reproduced": 0,
+    "code_verified": 0,
+    "suspected": 0,
+    "unverified": 0,
+    "refuted": 0,
+    "merged_duplicates": 0
+  }
+}

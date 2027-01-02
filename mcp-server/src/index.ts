@@ -105,7 +105,12 @@ export default {
           return json({ ok: true });
         }
         const [p, c] = await Promise.all([policy(env.DB, user), configuration(env.DB)]);
-        if (path === "/api/vision/analyze") return await analyze(request, env, p, c);
+        if (path === "/api/vision/analyze") {
+          const ip = request.headers.get("CF-Connecting-IP") ?? "local";
+          const { success } = await env.AUTH_LIMIT.limit({ key: `vision:${user}:${ip}` });
+          if (!success) throw new Problem(429, "rate_limited", "잠시 후 다시 시도해 주세요.");
+          return await analyze(request, env, p, c);
+        }
         requireAccess(p, c, "cloud");
         const store = new Store(env.DB, user);
         switch (path) {

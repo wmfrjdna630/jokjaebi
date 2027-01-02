@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Public certificate fingerprint of the established prod signing key.
-readonly expected_sha256=3e9f084ccfbccb1e8de40e31de67f9e396e6bc46e815e706d5fa218d12a73ab7
+# Public certificate fingerprint of the established prod signing key (or override via EXPECTED_APK_SHA256 for Play release key).
+readonly default_sha256=3e9f084ccfbccb1e8de40e31de67f9e396e6bc46e815e706d5fa218d12a73ab7
+readonly expected_sha256="${EXPECTED_APK_SHA256:-$default_sha256}"
 
 fail() {
   printf '::error::%s\n' "$*" >&2
@@ -10,6 +11,28 @@ fail() {
 }
 
 restore_keystore() {
+  if [[ -n "${RELEASE_KEYSTORE_B64:-}" ]]; then
+    [[ -n "${RELEASE_STORE_PASSWORD:-}" && -n "${RELEASE_KEY_ALIAS:-}" && -n "${RELEASE_KEY_PASSWORD:-}" ]] \
+      || fail 'ANDROID_RELEASE_STORE_PASSWORD, ANDROID_RELEASE_KEY_ALIAS, and ANDROID_RELEASE_KEY_PASSWORD are required with ANDROID_RELEASE_KEYSTORE_BASE64.'
+    keystore=$(mktemp "$RUNNER_TEMP/jokjebi-release-signing.XXXXXX")
+    trap 'rm -f -- "$keystore"' EXIT
+    if ! printf '%s' "$RELEASE_KEYSTORE_B64" | tr -d '[:space:]' | base64 --decode > "$keystore"; then
+      fail 'ANDROID_RELEASE_KEYSTORE_BASE64 is not valid Base64.'
+    fi
+    if ! digest=$(keytool -exportcert -keystore "$keystore" -alias "$RELEASE_KEY_ALIAS" -storepass "$RELEASE_STORE_PASSWORD" \
+      | sha256sum | awk '{print $1}'); then
+      fail 'Could not read release alias from restored release keystore.'
+    fi
+    if [[ -n "${EXPECTED_APK_SHA256:-}" && "$digest" != "${EXPECTED_APK_SHA256,,}" ]]; then
+      fail "Release keystore SHA-256 mismatch. Expected ${EXPECTED_APK_SHA256,,}, got $digest."
+    fi
+    printf 'JOKJEBI_RELEASE_KEYSTORE_PATH=%s\nJOKJEBI_RELEASE_STORE_PASSWORD=%s\nJOKJEBI_RELEASE_KEY_ALIAS=%s\nJOKJEBI_RELEASE_KEY_PASSWORD=%s\nKEYSTORE_MODE=release\n' \
+      "$keystore" "$RELEASE_STORE_PASSWORD" "$RELEASE_KEY_ALIAS" "$RELEASE_KEY_PASSWORD" >> "$GITHUB_ENV"
+    trap - EXIT
+    printf 'Restored release keystore. Certificate SHA-256: %s\n' "$digest"
+    return
+  fi
+
   if [[ -z "${DEBUG_KEYSTORE_B64:-}" ]]; then
     if [[ "$1" != false ]]; then
       fail 'ANDROID_DEBUG_KEYSTORE_BASE64 Repository secret is required for prod APK builds.'

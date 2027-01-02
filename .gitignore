@@ -5,3 +5,6 @@
 **/build/
 *.jks
 *.keystore
+
+# Local pre-release audit working files and evidence
+.audit-runs/

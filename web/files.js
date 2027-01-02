@@ -335,13 +335,18 @@
     };
   }
 
+  const MAX_ID_LEN = 128;
+  const MAX_TEXT_LEN = 200;
+  const MAX_MEMO_LEN = 2000;
+
   function validateLedger(ledger) {
     function checkRules(rules, allowanceId) {
       const ids = new Set();
       for (const r of rules) {
-        if (!r.id || !r.id.trim() || ids.has(r.id)) throw new Error('중복되거나 비어 있는 규칙 ID예요.');
+        if (!r.id || !r.id.trim() || r.id.length > MAX_ID_LEN || ids.has(r.id)) throw new Error('중복되거나 비어 있는 규칙 ID예요.');
         ids.add(r.id);
-        if (!r.name || !r.name.trim()) throw new Error('규칙 이름이 비어 있어요.');
+        if (!r.name || !r.name.trim() || r.name.length > MAX_TEXT_LEN) throw new Error('규칙 이름이 올바르지 않아요.');
+        if (r.account && r.account.length > MAX_TEXT_LEN) throw new Error('계좌 이름이 너무 길어요.');
         if (!L.isIntInRange(r.day, 1, 31)) throw new Error('규칙 예정일이 올바르지 않아요.');
         if (!L.isIntInRange(r.amount, 1, L.MAX_AMOUNT)) throw new Error('규칙 금액이 올바르지 않아요.');
       }
@@ -364,11 +369,11 @@
     const entryIds = new Set();
     for (let i = 0; i < ledger.periods.length; i++) {
       const p = ledger.periods[i];
-      if (!p.id || !p.id.trim() || periodIds.has(p.id)) throw new Error('관리 월 ID가 올바르지 않아요.');
+      if (!p.id || !p.id.trim() || p.id.length > MAX_ID_LEN || periodIds.has(p.id)) throw new Error('관리 월 ID가 올바르지 않아요.');
       periodIds.add(p.id);
       if (periodMonths.has(p.month)) throw new Error('중복된 관리 연월이 있어요.');
       periodMonths.add(p.month);
-      if (!p.title || !p.title.trim()) throw new Error('관리 월 제목이 비어 있어요.');
+      if (!p.title || !p.title.trim() || p.title.length > MAX_TEXT_LEN) throw new Error('관리 월 제목이 올바르지 않아요.');
       L.parseYearMonth(p.month);
       L.parseDateParts(p.start);
       L.parseDateParts(p.end);
@@ -384,9 +389,11 @@
       }
       checkRules(p.rules, p.allowanceId);
       for (const e of p.entries) {
-        if (!e.id || !e.id.trim() || entryIds.has(e.id)) throw new Error('거래 ID가 올바르지 않아요.');
+        if (!e.id || !e.id.trim() || e.id.length > MAX_ID_LEN || entryIds.has(e.id)) throw new Error('거래 ID가 올바르지 않아요.');
         entryIds.add(e.id);
-        if (!e.name || !e.name.trim()) throw new Error('거래 이름이 비어 있어요.');
+        if (!e.name || !e.name.trim() || e.name.length > MAX_TEXT_LEN) throw new Error('거래 이름이 올바르지 않아요.');
+        if (e.account && e.account.length > MAX_TEXT_LEN) throw new Error('계좌 이름이 너무 길어요.');
+        if (e.memo && e.memo.length > MAX_MEMO_LEN) throw new Error('거래 메모가 너무 길어요.');
         if (e.date < p.start || e.date > p.end) throw new Error('거래 날짜가 관리 기간 밖이에요.');
         if (!L.isIntInRange(e.amount, 1, L.MAX_AMOUNT)) throw new Error('거래 금액이 올바르지 않아요.');
         if (e.due != null) {

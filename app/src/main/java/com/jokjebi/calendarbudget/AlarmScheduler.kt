@@ -67,10 +67,10 @@ internal object AlarmScheduler {
             ?: return
         val triggerMillis = zdt.toInstant().toEpochMilli()
 
-        val canExact = if (Build.VERSION.SDK_INT >= 31) alarmManager.canScheduleExactAlarms() else true
-        if (canExact) {
+        if (Build.VERSION.SDK_INT < 31) {
             alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerMillis, intent)
         } else {
+            // Avoids restricted SCHEDULE_EXACT_ALARM permission on Android 12+ for daily budget reminders.
             alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerMillis, intent)
         }
     }
@@ -107,13 +107,21 @@ internal object AlarmScheduler {
         )
 
         val appName = context.getString(R.string.app_name)
+        val publicVersion = Notification.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ledger_icon)
+            .setContentTitle("$appName · 고정비 알림")
+            .setContentText("예정된 고정비 알림이 있어요.")
+            .build()
+        val locked = isScreenLocked(context)
         val notifications = ledger.collectNotifications(triggerDate)
         for (item in notifications) {
             val notification = Notification.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ledger_icon)
                 .setContentTitle("$appName · 고정비 알림")
-                .setContentText(item.text)
-                .setStyle(Notification.BigTextStyle().bigText(item.text))
+                .setContentText(if (locked) "예정된 고정비 알림이 있어요." else item.text)
+                .setStyle(Notification.BigTextStyle().bigText(if (locked) "예정된 고정비 알림이 있어요." else item.text))
+                .setVisibility(Notification.VISIBILITY_PRIVATE)
+                .setPublicVersion(publicVersion)
                 .setAutoCancel(true)
                 .setContentIntent(contentIntent)
                 .build()

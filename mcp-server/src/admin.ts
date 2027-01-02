@@ -25,9 +25,14 @@ async function seal(env: Env, key: string) {
 }
 
 export async function unseal(env: Env, encrypted: string) {
-  const [iv, data] = encrypted.split(".");
-  const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: decode(iv) }, await masterKey(env), decode(data));
-  return new TextDecoder().decode(plain);
+  const parts = encrypted.split(".");
+  if (parts.length !== 2 || !parts[0] || !parts[1]) throw unavailable();
+  try {
+    const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: decode(parts[0]) }, await masterKey(env), decode(parts[1]));
+    return new TextDecoder().decode(plain);
+  } catch {
+    throw unavailable();
+  }
 }
 
 export function windows(now: number) {
@@ -43,11 +48,20 @@ async function dashboard(db: D1Database) {
   const logs = await logSummary(db, now);
   const [users, counts, recent, audit] = await db.batch([
     db.prepare(`SELECT p.*, g.email, g.display_name,
-      (SELECT COUNT(*) FROM snapshots WHERE user_id=p.user_id) AS snapshots,
-      EXISTS(SELECT 1 FROM oauth_tokens WHERE user_id=p.user_id AND consumed_by IS NULL AND expires_at>?) AS linked,
-      (SELECT COUNT(*) FROM operations WHERE user_id=p.user_id AND kind='vision' AND created_at>=?) AS today,
-      (SELECT COUNT(*) FROM operations WHERE user_id=p.user_id AND kind='vision' AND created_at>=?) AS this_month
-      FROM access_policy p LEFT JOIN google_identities g ON g.user_id=p.user_id
+      COALESCE(s.snapshots, 0) AS snapshots,
+      CASE WHEN o.user_id IS NOT NULL THEN 1 ELSE 0 END AS linked,
+      COALESCE(v.today, 0) AS today,
+      COALESCE(v.this_month, 0) AS this_month
+      FROM access_policy p
+      LEFT JOIN google_identities g ON g.user_id=p.user_id
+      LEFT JOIN (SELECT user_id, COUNT(*) AS snapshots FROM snapshots GROUP BY user_id) s ON s.user_id=p.user_id
+      LEFT JOIN (SELECT DISTINCT user_id FROM oauth_tokens WHERE consumed_by IS NULL AND expires_at>?) o ON o.user_id=p.user_id
+      LEFT JOIN (
+        SELECT user_id,
+          COUNT(*) FILTER(WHERE created_at>=?) AS today,
+          COUNT(*) AS this_month
+        FROM operations WHERE kind='vision' AND created_at>=? GROUP BY user_id
+      ) v ON v.user_id=p.user_id
       ORDER BY ('pending' IN (p.vision,p.cloud,p.dots)) DESC, requested_at DESC`).bind(now, day, month),
     db.prepare(`SELECT COUNT(*) AS this_month,COUNT(*) FILTER(WHERE created_at>=?) AS today
       FROM operations WHERE kind='vision' AND created_at>=?`).bind(day, month),
@@ -104,11 +118,15 @@ async function saveUser(db: D1Database, body: unknown) {
   const { user, version, action, service, tier, daily, monthly } = parsed.data;
   const p = await policy(db, user);
   if (version !== p.version) throw stale();
+  const isAdminOwner = p.app_channel === "admin" && p.tier === "OWNER";
   if (action === "block" || action === "unblock") {
+    if (action === "block" && isAdminOwner) throw invalid();
     p.blocked = action === "block" ? 1 : 0;
     if (p.blocked) p.vision = p.cloud = p.dots = "none";
   } else if (action === "limits") {
     if (!tier || daily === undefined || monthly === undefined) throw invalid();
+    if (tier === "OWNER" && p.app_channel !== "admin") throw invalid();
+    if (isAdminOwner && tier !== "OWNER") throw invalid();
     Object.assign(p, { tier, daily, monthly });
   } else {
     if (!service || p.blocked || p[service] !== (action === "revoke" ? "approved" : "pending")) throw invalid();
@@ -124,6 +142,7 @@ async function saveUser(db: D1Database, body: unknown) {
     db.prepare(`INSERT INTO operations SELECT version,user_id,?,'admin',? FROM access_policy WHERE user_id=? AND version=?`)
       .bind(Date.now(), service ? action + "_" + service : action, user, next),
     ...(p.dots === "approved" ? [] : revokeDots(db, user, next)),
+    ...(action === "block" ? [db.prepare("DELETE FROM device_tokens WHERE user_id=?").bind(user)] : []),
   ]);
   if (!saved.meta.changes) throw stale();
 }

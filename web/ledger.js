@@ -789,7 +789,11 @@
           if (isAllowanceRule) updatedEntries.push({ ...entry, ...details });
           continue;
         }
-        if (entry.date < today && !entry.unconfirmed) {
+        const scheduledDate = previousRule && entry.due != null
+          ? effectiveDueDate(previousRule, yearMonthFromDate(entry.due)).date
+          : entry.due;
+        const isSameDayPrepay = entry.date === today && scheduledDate != null && entry.date < scheduledDate;
+        if ((entry.date < today || isSameDayPrepay) && !entry.unconfirmed) {
           updatedEntries.push(entry);
           continue;
         }
@@ -841,18 +845,24 @@
       rules: ledger.rules.filter((r) => r.id !== ruleId),
       allowanceId: ledger.allowanceId === ruleId ? null : ledger.allowanceId,
     };
-    const target = (periodId ? result.periods.find((p) => p.id === periodId) : null) || latestPeriod(result);
-    if (target) {
-      const nextPeriod = {
-        ...target,
-        rules: target.rules.filter((r) => r.id !== ruleId),
-        allowanceId: target.allowanceId === ruleId ? null : target.allowanceId,
-        entries: deleteEntries ? target.entries.filter((e) => e.ruleId !== ruleId) : target.entries,
-        skippedOccurrences: deleteEntries
-          ? (target.skippedOccurrences || []).filter((k) => !k.startsWith(`${ruleId}|`))
-          : target.skippedOccurrences || [],
+    const targets = ruleSyncPeriods(result, periodId);
+    const targetIds = new Set(targets.map((p) => p.id));
+    if (targetIds.size) {
+      result = {
+        ...result,
+        periods: result.periods.map((period) => {
+          if (!targetIds.has(period.id)) return period;
+          return {
+            ...period,
+            rules: period.rules.filter((r) => r.id !== ruleId),
+            allowanceId: period.allowanceId === ruleId ? null : period.allowanceId,
+            entries: deleteEntries ? period.entries.filter((e) => e.ruleId !== ruleId) : period.entries,
+            skippedOccurrences: deleteEntries
+              ? (period.skippedOccurrences || []).filter((k) => !k.startsWith(`${ruleId}|`))
+              : period.skippedOccurrences || [],
+          };
+        }),
       };
-      result = replacePeriod(result, nextPeriod);
     }
     return result;
   }

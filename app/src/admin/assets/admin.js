@@ -6,7 +6,8 @@
   const states = { approved: '승인됨', pending: '대기', denied: '거절됨', none: '미신청' };
   const events = { approve: '승인', deny: '거절', revoke: '해제', block: '계정 차단', unblock: '차단 해제',
     limits: '등급·한도 변경', key_replace: '키 등록·교체', key_clear: '키 삭제', config: '운영 설정 변경',
-    owner_device: '관리자 기기 연결',
+    owner_device: '관리자 기기 연결', clear_logs_dev: '테스트 로그 삭제',
+    clear_logs_non_error: '비오류 로그 삭제', clear_logs_before_7d: '7일 이전 로그 삭제',
     ok: '인식 성공', parse: '결과 형식 오류', timeout: '시간 초과', network: '연결 오류', pending: '처리 중',
     conflict: '동기화 충돌', 402: '402 크레딧 부족', 429: '429 호출 제한' };
   const time = value => value ? new Date(value).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' }) : '기록 없음';
@@ -57,7 +58,9 @@
   function appVersion(log) {
     if (!log.version_code) return '';
     const bridge = global.JokjebiAndroid;
-    const version = log.version_code === bridge?.appVersionCode?.() ? bridge.appVersionName?.() : ({ 10: '0.2.2', 11: '0.2.3' })[log.version_code];
+    const version = log.version_name || (log.version_code === bridge?.appVersionCode?.()
+      ? bridge.appVersionName?.()
+      : ({ 10: '0.2.2', 11: '0.2.3', 12: '0.2.4' })[log.version_code]);
     return version ? 'v' + version + '(' + log.version_code + ')' : '빌드 ' + log.version_code;
   }
 
@@ -252,7 +255,10 @@
             '해제', () => { change('revoke'); }, true))));
       }
       if (tab === '사용자') {
-        const tier = select(['FREE', 'VIP', 'OWNER', 'PRO'].map(t => [t, t]), u.tier);
+        const isAdminOwner = u.app_channel === 'admin' && u.tier === 'OWNER';
+        const tierChoices = isAdminOwner ? ['OWNER'] : ['FREE', 'VIP', 'PRO'];
+        const tier = select(tierChoices.map(t => [t, t]), tierChoices.includes(u.tier) ? u.tier : tierChoices[0]);
+        tier.disabled = isAdminOwner;
         const daily = number(u.daily);
         const monthly = number(u.monthly);
         box.append(
@@ -274,7 +280,7 @@
             catch (error) { showToast(error.message); }
           }), button(u.blocked ? '차단 해제' : '계정 차단', () => openConfirmDialog('계정 상태 변경',
             label + (u.blocked ? '의 재신청을 허용할까요?' : '의 모든 권한과 GPT 연결을 해제하고 차단할까요?'),
-            '확인', () => { save(u.blocked ? 'unblock' : 'block'); }, !u.blocked), u.blocked ? '' : 'btn-danger')));
+            '확인', () => { save(u.blocked ? 'unblock' : 'block'); }, !u.blocked), u.blocked ? '' : 'btn-danger', isAdminOwner)));
       }
       return box;
     }

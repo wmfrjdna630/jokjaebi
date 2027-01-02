@@ -6,7 +6,9 @@ import android.app.Activity
 import android.app.NotificationManager
 import android.content.ActivityNotFoundException
 import android.content.ClipData
+import android.content.ClipDescription
 import android.content.ClipboardManager
+import android.os.PersistableBundle
 import android.content.ComponentName
 import android.content.Intent
 import android.content.SharedPreferences
@@ -93,7 +95,13 @@ class MainActivity : Activity() {
         if (savedInstanceState == null) {
             readBatchShare(intent)
         } else {
-            val restoredImages = savedInstanceState.getStringArrayList("batchImages").orEmpty().map(Uri::parse)
+            val restoredImages = savedInstanceState.getStringArrayList("batchImages").orEmpty()
+                .map(Uri::parse)
+                .filter { uri ->
+                    uri.scheme == "content" && runCatching {
+                        contentResolver.openAssetFileDescriptor(uri, "r")?.use { true } ?: false
+                    }.getOrDefault(false)
+                }
             if (restoredImages.isNotEmpty()) updateBatchImages(restoredImages, shared = true)
         }
         if (savedInstanceState?.getBoolean("batchPickerOpen") == true) batchPickerRevision = batchImageRevision
@@ -112,8 +120,13 @@ class MainActivity : Activity() {
         frame.setOnApplyWindowInsetsListener { view, insets ->
             val bars = WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()
             val safe = insets.getInsets(bars)
-            view.setPadding(safe.left, safe.top, safe.right, safe.bottom)
-            WindowInsets.Builder(insets).setInsets(bars, Insets.NONE).setDisplayCutout(null).build()
+            val ime = insets.getInsets(WindowInsets.Type.ime())
+            view.setPadding(safe.left, safe.top, safe.right, maxOf(safe.bottom, ime.bottom))
+            WindowInsets.Builder(insets)
+                .setInsets(bars, Insets.NONE)
+                .setInsets(WindowInsets.Type.ime(), Insets.NONE)
+                .setDisplayCutout(null)
+                .build()
         }
 
         webView = WebView(this).apply {
@@ -174,7 +187,13 @@ class MainActivity : Activity() {
                     return try {
                         val stream = assets.open(path)
                         val (mime, encoding) = mimeFor(path)
-                        WebResourceResponse(mime, encoding, stream)
+                        val headers = if (mime == "text/html") {
+                            mapOf(
+                                "Content-Security-Policy" to
+                                    "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+                            )
+                        } else emptyMap()
+                        WebResourceResponse(mime, encoding, 200, "OK", headers, stream)
                     } catch (_: IOException) {
                         WebResourceResponse("text/plain", "UTF-8", 404, "Not Found", emptyMap(), ByteArrayInputStream(ByteArray(0)))
                     }
@@ -192,10 +211,8 @@ class MainActivity : Activity() {
         // Sync alarm schedule on startup for existing data (including 09:00 migration)
         io.execute {
             runCatching {
-                synchronized(store) {
-                    if (store.exists()) {
-                        AlarmScheduler.scheduleNext(applicationContext, store.loadAndMigrateIfNeeded())
-                    }
+                if (store.exists()) {
+                    AlarmScheduler.scheduleNext(applicationContext, store.loadAndMigrateIfNeeded())
                 }
             }
         }
@@ -236,6 +253,7 @@ class MainActivity : Activity() {
         if (uri.scheme != "jokjebi-${BuildConfig.FLAVOR}" || uri.encodedAuthority != "auth" ||
             !uri.path.isNullOrEmpty() || uri.fragment != null) return
         intent.data = null
+        if (!cloud.hasMatchingGoogleState(uri.getQueryParameter("state"))) return
         pendingGoogleCallback.set(uri)
         deliverGoogleCallback()
     }
@@ -275,6 +293,10 @@ class MainActivity : Activity() {
     private fun readBatchShare(intent: Intent) {
         if (intent.action != Intent.ACTION_SEND && intent.action != Intent.ACTION_SEND_MULTIPLE) return
         if (intent.type?.startsWith("image/") != true) return
+        if (batchAnalysisRunning) {
+            message("사진 인식이 끝난 뒤 다시 공유해 주세요.")
+            return
+        }
         val images = runCatching { imageUris(intent) }.getOrDefault(emptyList())
         updateBatchImages(images, shared = true)
     }
@@ -425,15 +447,6 @@ class MainActivity : Activity() {
         fun versionCode(): Int = BuildConfig.VERSION_CODE
 
         @JavascriptInterface
-        fun getBatchGeminiSettings(): String = "{}"
-
-        @JavascriptInterface
-        fun saveBatchGeminiSettings(key: String, model: String): String = "사용할 수 없어요."
-
-        @JavascriptInterface
-        fun clearBatchGeminiKey(): Boolean = false
-
-        @JavascriptInterface
         fun pickBatchImages() = runOnUiThread { openBatchImagePicker() }
 
         @JavascriptInterface
@@ -443,8 +456,8 @@ class MainActivity : Activity() {
 
         @JavascriptInterface
         fun clearBatchImages(revision: Int) = runOnUiThread {
-            // A share that arrived after the web dialog closed belongs to a new selection.
-            if (revision >= batchShareRevision) setBatchImages(emptyList())
+            // Preserve images while analysis is active or if a newer share arrived after close.
+            if (!batchAnalysisRunning && revision >= batchShareRevision) setBatchImages(emptyList())
         }
 
         @JavascriptInterface
@@ -463,7 +476,13 @@ class MainActivity : Activity() {
 
         @JavascriptInterface
         fun copyText(label: String, text: String) = runOnUiThread {
-            getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(label, text))
+            val clip = ClipData.newPlainText(label, text)
+            if (Build.VERSION.SDK_INT >= 33) {
+                clip.description.extras = PersistableBundle().apply {
+                    putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
+                }
+            }
+            getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
             if (Build.VERSION.SDK_INT < 33) message("클립보드에 복사했어요.")
         }
 
@@ -503,11 +522,16 @@ class MainActivity : Activity() {
         @JavascriptInterface
         fun cloudRequest(id: Int, action: String, body: String) {
             cloudIo.execute {
-                val result = when (action) {
-                    "google-start" -> cloud.beginGoogleLogin()
-                    "google-exchange" -> pendingGoogleCallback.getAndSet(null)?.let(cloud::finishGoogleLogin)
-                        ?: JSONObject().put("error", "google_cancelled").put("message", "진행 중인 Google 로그인이 없어요.")
-                    else -> cloud.perform(action, body)
+                val result = runCatching {
+                    when (action) {
+                        "google-start" -> cloud.beginGoogleLogin()
+                        "google-exchange" -> pendingGoogleCallback.getAndSet(null)?.let(cloud::finishGoogleLogin)
+                            ?: JSONObject().put("error", "google_cancelled").put("message", "진행 중인 Google 로그인이 없어요.")
+                        else -> cloud.perform(action, body)
+                    }
+                }.getOrElse { error ->
+                    AppLog.e(applicationContext, "Sync", "sync.request", error)
+                    JSONObject().put("error", "cloud_error").put("message", "클라우드 요청을 처리하지 못했어요.")
                 }
                 runOnUiThread {
                     if (isDestroyed) return@runOnUiThread
@@ -526,7 +550,7 @@ class MainActivity : Activity() {
         }
 
         @JavascriptInterface
-        fun loadLedger(): String = synchronized(store) {
+        fun loadLedger(): String = synchronized(LedgerStore.lock) {
             if (!store.exists()) return ""
             return try {
                 encodeBackup(store.load())
@@ -537,7 +561,7 @@ class MainActivity : Activity() {
         }
 
         @JavascriptInterface
-        fun saveLedger(json: String): Boolean = synchronized(store) {
+        fun saveLedger(json: String): Boolean = synchronized(LedgerStore.lock) {
             val decoded = try {
                 decodeBackup(JSONObject(json))
             } catch (error: Exception) {

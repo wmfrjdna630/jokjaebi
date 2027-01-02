@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { digest } from "./auth.ts";
 import { Problem } from "./http.ts";
 import { model, type Change, type Entities, type Entry, type Ledger } from "./model.ts";
 
@@ -9,7 +10,7 @@ type Result = { revision: number; conflicts: number; result?: unknown };
 type Notice = { revision: number; action: string; createdAt: number; revertedAt: number | null; summary: Summary };
 type NoticeRow = { revision: number; action: string; created_at: number; reverted_at: number | null; summary: string };
 type RevisionRow = { revision: number };
-type Write = { source: Source; action: string; id: string; target?: number };
+type Write = { source: Source; action: string; id: string; target?: number; payloadHash?: string };
 
 const opId = z.string().min(8).max(120).regex(/^[a-zA-Z0-9_-]+$/);
 const entityKey = z.string().max(1000).refine((raw) => {
@@ -59,7 +60,9 @@ export class Store {
   }
 
   async ledger() {
-    return model.inflate(entitiesFrom((await this.state()).rows));
+    const active = await this.db.prepare("SELECT * FROM entities WHERE user_id = ? AND deleted_at IS NULL ORDER BY rowid")
+      .bind(this.user).all<Row>();
+    return model.inflate(entitiesFrom(active.results));
   }
 
   async pull(since: number) {
@@ -84,10 +87,15 @@ export class Store {
     };
   }
 
-  private async previous(id: string) {
+  private async previous(id: string, payloadHash?: string) {
     const row = await this.db.prepare("SELECT summary FROM op_logs WHERE user_id = ? AND op_id = ?")
       .bind(this.user, id).first<{ summary: string }>();
-    return row ? (JSON.parse(row.summary).receipt as Result) : null;
+    if (!row) return null;
+    const parsed = JSON.parse(row.summary) as { receipt: Result; payloadHash?: string };
+    if (payloadHash && parsed.payloadHash && parsed.payloadHash !== payloadHash) {
+      throw new Problem(409, "idempotency_conflict", "같은 요청 ID에 다른 변경 내용이 전달됐어요.");
+    }
+    return parsed.receipt;
   }
 
   private async commit(
@@ -95,7 +103,7 @@ export class Store {
   ) {
     const now = Date.now();
     const { revision } = receipt;
-    const summary = JSON.stringify({ summary: summaryFor(changes, before), receipt });
+    const summary = JSON.stringify({ summary: summaryFor(changes, before), receipt, ...(write.payloadHash ? { payloadHash: write.payloadHash } : {}) });
     const guard = `EXISTS (SELECT 1 FROM ledgers l JOIN op_logs o ON o.user_id = l.user_id
       WHERE l.user_id = ? AND l.revision = ? AND o.revision = ? AND o.op_id = ?)`;
     const params = [this.user, base, revision, write.id] as const;
@@ -148,7 +156,7 @@ export class Store {
     }> | { changes: Change[]; conflicts?: number; result?: unknown; times?: Map<string, number> },
   ): Promise<Result> {
     for (let attempt = 0; attempt < 5; attempt++) {
-      const previous = await this.previous(write.id);
+      const previous = await this.previous(write.id, write.payloadHash);
       if (previous) return previous;
       const { revision, rows } = await this.state();
       const before = entitiesFrom(rows);
@@ -159,8 +167,14 @@ export class Store {
     throw new Problem(409, "concurrent_update", "동시에 가계부가 변경됐어요. 잠시 후 다시 시도해 주세요.");
   }
 
-  push(input: z.infer<typeof pushSchema>) {
-    return this.transact({ source: "app", action: "sync", id: `app_${input.id}` }, (before, rows, base) => {
+  async push(input: z.infer<typeof pushSchema>) {
+    const payloadHash = await digest(JSON.stringify({
+      baseRevision: input.baseRevision,
+      changes: [...input.changes]
+        .sort((a, b) => a.key.localeCompare(b.key))
+        .map(({ key, value, deleted }) => ({ key, value, deleted })),
+    }));
+    return this.transact({ source: "app", action: "sync", id: `app_${input.id}`, payloadHash }, (before, rows, base) => {
       if (input.baseRevision > base || new Set(input.changes.map((item) => item.key)).size !== input.changes.length) {
         throw new Problem(400, "invalid_changes", "동기화 변경 목록을 확인해 주세요.");
       }
@@ -177,7 +191,7 @@ export class Store {
       try {
         const defaults = model.flatten(model.inflate({}));
         const current = { ...defaults, ...before };
-        const candidate = model.inflate(model.apply(current, accepted));
+        const candidate = model.inflate(model.reconcile(model.apply(current, accepted)));
         return { conflicts: input.changes.length - accepted.length, changes: model.diff(current, model.flatten(candidate)), times };
       } catch (error) {
         throw new Problem(409, "ledger_conflict", error instanceof Error ? error.message : "가계부 변경을 병합하지 못했어요.");

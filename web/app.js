@@ -60,6 +60,7 @@
   });
 
   const els = {
+    app: document.getElementById('app'),
     brandBtn: document.getElementById('brand-btn'),
     navTabs: Array.from(document.querySelectorAll('.nav-tab')),
     pageScroll: document.getElementById('page-scroll'),
@@ -89,14 +90,28 @@
       const raw = localStorage.getItem(DISMISSED_BANNER_KEY);
       if (!raw) return {};
       const parsed = JSON.parse(raw);
-      return parsed && typeof parsed === 'object' ? parsed : {};
+      if (!parsed || typeof parsed !== 'object') return {};
+      const today = L.seoulToday();
+      const pruned = {};
+      let changed = false;
+      for (const [key, day] of Object.entries(parsed)) {
+        if (typeof day === 'string' && day >= today) pruned[key] = day;
+        else changed = true;
+      }
+      if (changed) localStorage.setItem(DISMISSED_BANNER_KEY, JSON.stringify(pruned));
+      return pruned;
     } catch (_) {
       return {};
     }
   }
 
   function dismissBannerForToday(key) {
-    state.dismissedBanners[key] = state.renderedDay;
+    const next = {};
+    for (const [k, day] of Object.entries(state.dismissedBanners)) {
+      if (day >= state.renderedDay) next[k] = day;
+    }
+    next[key] = state.renderedDay;
+    state.dismissedBanners = next;
     try {
       localStorage.setItem(DISMISSED_BANNER_KEY, JSON.stringify(state.dismissedBanners));
     } catch (_) {
@@ -961,13 +976,20 @@
         );
       }
 
-      const card = el('div', { className: cardClasses }, cardChildren);
+      const card = el('div', {
+        className: cardClasses,
+        role: 'button',
+        tabindex: '0',
+        'aria-expanded': String(state.activeEntryId === entry.id),
+        dataset: { entryId: entry.id },
+      }, cardChildren);
 
       const swipeWrap = el('div', { className: 'swipe-entry' }, [
-        el('div', { className: 'swipe-delete-bg' }, [
+        el('div', { className: 'swipe-delete-bg', 'aria-hidden': 'true' }, [
           el('button', {
             type: 'button',
             className: 'swipe-delete-btn',
+            tabindex: '-1',
             text: '삭제',
             onClick: (e) => {
               e.stopPropagation();
@@ -1076,6 +1098,18 @@
       const saved = captureScroll();
       state.activeEntryId = state.activeEntryId === entry.id ? null : entry.id;
       render(saved);
+    });
+
+    card.addEventListener('keydown', (e) => {
+      if (e.target !== card) return;
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        const saved = captureScroll();
+        state.activeEntryId = state.activeEntryId === entry.id ? null : entry.id;
+        render(saved);
+        const restored = els.pageBody.querySelector(`.entry-card[data-entry-id="${CSS.escape(entry.id)}"]`);
+        restored?.focus();
+      }
     });
   }
 
@@ -1781,35 +1815,99 @@
     while (node.firstChild) node.removeChild(node.firstChild);
   }
 
+  const modalReturnFocus = new WeakMap();
+  const FOCUSABLE_SELECTOR = 'button:not([disabled]):not([tabindex="-1"]), [href]:not([tabindex="-1"]), input:not([disabled]):not([type="hidden"]):not([tabindex="-1"]), select:not([disabled]):not([tabindex="-1"]), textarea:not([disabled]):not([tabindex="-1"]), [tabindex]:not([tabindex="-1"])';
+
+  function setBackgroundInert(inert) {
+    if (els.app) {
+      els.app.inert = inert;
+      els.app.setAttribute('aria-hidden', String(inert));
+    }
+    if (els.backupInput) {
+      els.backupInput.inert = inert;
+      els.backupInput.tabIndex = inert ? -1 : 0;
+    }
+  }
+
+  function focusModalCard(modalEl) {
+    const first = modalEl.querySelector('input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), button:not([disabled])');
+    (first || modalEl).focus();
+  }
+
   function closeAllModals() {
     const cards = state.modalStack.splice(0).reverse();
+    const opener = cards.length ? modalReturnFocus.get(cards[cards.length - 1]) : null;
     clearChildren(els.modalRoot);
     els.modalRoot.classList.add('hidden');
     els.modalRoot.setAttribute('aria-hidden', 'true');
+    setBackgroundInert(false);
     cards.forEach((card) => modalCloseHandlers.get(card)?.());
+    if (opener && opener.isConnected && typeof opener.focus === 'function') opener.focus();
     cloud?.schedule();
   }
 
   function pushModal(modalEl) {
+    if (document.activeElement && document.activeElement !== document.body) {
+      modalReturnFocus.set(modalEl, document.activeElement);
+    }
     state.modalStack.push(modalEl);
     clearChildren(els.modalRoot);
     els.modalRoot.appendChild(modalEl);
     els.modalRoot.classList.remove('hidden');
     els.modalRoot.setAttribute('aria-hidden', 'false');
+    setBackgroundInert(true);
+    focusModalCard(modalEl);
   }
 
   function popModal() {
     const card = state.modalStack.pop();
+    const opener = card ? modalReturnFocus.get(card) : null;
     clearChildren(els.modalRoot);
     if (state.modalStack.length === 0) {
       els.modalRoot.classList.add('hidden');
       els.modalRoot.setAttribute('aria-hidden', 'true');
+      setBackgroundInert(false);
       cloud?.schedule();
     } else {
-      els.modalRoot.appendChild(state.modalStack[state.modalStack.length - 1]);
+      const nextCard = state.modalStack[state.modalStack.length - 1];
+      els.modalRoot.appendChild(nextCard);
+      focusModalCard(nextCard);
     }
     modalCloseHandlers.get(card)?.();
+    if (state.modalStack.length === 0 && opener && opener.isConnected && typeof opener.focus === 'function') {
+      opener.focus();
+    }
   }
+
+  els.modalRoot.addEventListener('keydown', (e) => {
+    const activeCard = state.modalStack[state.modalStack.length - 1];
+    if (!activeCard) return;
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      popModal();
+      return;
+    }
+    if (e.key !== 'Tab') return;
+    const focusables = Array.from(activeCard.querySelectorAll(FOCUSABLE_SELECTOR)).filter(
+      (node) => node.offsetParent !== null && !node.closest('.hidden')
+    );
+    if (!focusables.length) {
+      e.preventDefault();
+      activeCard.focus();
+      return;
+    }
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    if (e.shiftKey) {
+      if (document.activeElement === first || !activeCard.contains(document.activeElement)) {
+        e.preventDefault();
+        last.focus();
+      }
+    } else if (document.activeElement === last || !activeCard.contains(document.activeElement)) {
+      e.preventDefault();
+      first.focus();
+    }
+  });
 
   let backdropDown = false;
   els.modalRoot.addEventListener('pointerdown', (e) => {
@@ -1832,10 +1930,17 @@
     onPositive,
     onClose,
   }) {
-    const card = el('div', { className: 'modal-card', role: 'dialog', 'aria-modal': 'true' });
+    const titleId = `modal-title-${L.newId()}`;
+    const card = el('div', {
+      className: 'modal-card',
+      role: 'dialog',
+      'aria-modal': 'true',
+      'aria-labelledby': titleId,
+      tabindex: '-1',
+    });
     card.appendChild(
       el('div', { className: 'modal-header' }, [
-        el('h2', { className: 'modal-title', text: title }),
+        el('h2', { id: titleId, className: 'modal-title', text: title }),
         el('button', {
           type: 'button',
           className: 'modal-close-btn',
@@ -1998,8 +2103,12 @@
   }
 
   function fieldGroup(label, inputEl, extraNode) {
+    const control = inputEl?.matches?.('input, select, textarea, button')
+      ? inputEl
+      : inputEl?.querySelector?.('.amount-input-field, input, select, textarea, button');
+    if (control && !control.id) control.id = `field-${L.newId()}`;
     return el('div', { className: 'field-group' }, [
-      el('label', { className: 'field-label', text: label, for: inputEl.querySelector('.amount-input-field')?.id }),
+      el('label', { className: 'field-label', text: label, for: control?.id || null }),
       inputEl,
       extraNode || null,
     ]);
@@ -2107,40 +2216,6 @@
     ));
     select.value = value;
     return select;
-  }
-
-  function openGeminiSettings() {
-    const config = JSON.parse(bridge.getBatchGeminiSettings());
-    const key = el('input', {
-      type: 'password', className: 'field-input', autocomplete: 'off',
-      placeholder: config.hasKey ? '저장된 키가 있어요' : 'Gemini API 키 입력',
-    });
-    const model = el('input', {
-      type: 'text', className: 'field-input', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false',
-      value: config.model, placeholder: config.defaultModel,
-    });
-    openModal({
-      title: 'Gemini API 설정',
-      bodyNodes: [
-        batchField('API 키', key),
-        batchField('모델명', model),
-        el('p', { className: 'field-hint', text: 'Google AI Studio의 유료 프로젝트 키를 사용하세요. AI Studio의 Spend에서 프로젝트 월간 지출 한도를 약 1만 원으로 설정할 수 있어요.' }),
-      ],
-      neutral: config.hasKey ? {
-        label: '키 삭제', danger: true, keepOpen: true,
-        action: () => {
-          if (!bridge.clearBatchGeminiKey()) { showToast('API 키를 삭제하지 못했어요.'); return; }
-          popModal();
-          showToast('API 키를 삭제했어요.');
-        },
-      } : null,
-      onPositive: () => {
-        const error = bridge.saveBatchGeminiSettings(key.value.trim(), model.value.trim());
-        if (error) throw new Error(error);
-        key.value = '';
-        showToast('Gemini 설정을 저장했어요.');
-      },
-    });
   }
 
   async function copyBatchPrompt(prompt, textarea) {
@@ -2297,7 +2372,7 @@
       onPositive: () => tab === 'image' ? requestAnalysis() : preview(),
       onClose: () => {
         batchDialog = null;
-        clearBatchImages();
+        if (!batchRequest) clearBatchImages();
       },
     });
     const action = card.querySelector('.modal-action-positive');
