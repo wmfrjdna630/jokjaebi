@@ -567,7 +567,8 @@ test("managed accounts require consent, revoke OAuth, and enforce admin and visi
   assert.deepEqual(await both.find(r => r.ok)!.json(), { mode: "RULES", items: [] });
   assert.equal(calls, 1);
   assert.equal((await sync()).status, 403);
-  assert.equal((await post(users, { ...await current(), action: "limits", tier: "OWNER", daily: 5, monthly: null }, owner)).status, 200);
+  assert.equal((await post(users, { ...await current(), action: "limits", tier: "OWNER", daily: 5, monthly: null }, owner)).status, 400);
+  assert.equal((await post(users, { ...await current(), action: "limits", tier: "VIP", daily: 5, monthly: null }, owner)).status, 200);
   assert.equal((await post(dashboard, {}, token)).status, 401);
   upstreamStatus = 402;
   const failed = await post(vision, image, token);
@@ -621,14 +622,17 @@ test("managed accounts require consent, revoke OAuth, and enforce admin and visi
   assert.equal((await post("/mcp", {}, legacyTokens.access_token)).status, 401);
   assert.equal((await sync()).status, 403);
   assert.equal((await change("block")).status, 200);
-  assert.equal((await post("/api/apply", apply, token)).status, 403);
+  assert.equal((await post("/api/apply", apply, token)).status, 401);
+  assert.equal((await appGoogle(gptAccount, "prod"))!.status, 403);
   assert.equal((await change("unblock")).status, 200);
-  assert.equal((await post("/api/apply", apply, token)).status, 200);
+  const unblockedLogin = await (await appGoogle(gptAccount, "prod"))!.json() as { token: string };
+  assert.equal((await post("/api/apply", apply, unblockedLogin.token)).status, 200);
   assert.equal((await change("deny", "vision")).status, 200);
-  assert.equal((await post(vision, image, token)).status, 403);
+  assert.equal((await post(vision, image, unblockedLogin.token)).status, 403);
   const legacy = await device();
   assert.equal((await post(config, { ...settings, version: pilotVersion, maintenance: 1, clearKey: true, enabled: 0 }, owner)).status, 200);
   assert.equal((await post("/api/sync/pull", { since: 0 }, legacy)).status, 503);
+  assert.equal((await post("/api/register", apply)).status, 503);
   assert.deepEqual(await (await post("/api/public", {})).json(), { notice: "공지", maintenance: true, minVersion: 8 });
 });
 
@@ -813,4 +817,68 @@ test("one Google account keeps three separate ledgers and ChatGPT can read only 
     VALUES (?,?,?,'owner','dev')`).bind(randomToken(), shared.id, Date.now()).run(), /FOREIGN KEY/);
   assert.equal((await post("/api/device/disconnect", {}, admin.token)).status, 200);
   assert.equal((await post(dashboard, {}, admin.token)).status, 401);
+});
+
+test("audit regressions: admin self-block guard, log-clear audit, idempotency hash, vision quota/unseal, and sync reconcile", async () => {
+  const dashRes = await (await post("/api/admin/dashboard", {}, owner)).json() as {
+    config: { version: string; model: string };
+    users: { user_id: string; app_channel: string; tier: string; version: string }[];
+  };
+  // Admin OWNER cannot be blocked or demoted
+  const adminOwner = dashRes.users.find(u => u.app_channel === "admin" && u.tier === "OWNER")!;
+  assert.equal((await post("/api/admin/users", { user: adminOwner.user_id, version: adminOwner.version, action: "block" }, owner)).status, 400);
+  assert.equal((await post("/api/admin/users", { user: adminOwner.user_id, version: adminOwner.version, action: "limits", tier: "FREE", daily: null, monthly: null }, owner)).status, 400);
+
+  // clearAdminLogs records an admin audit entry
+  const beforeAudit = await db.prepare("SELECT COUNT(*) AS c FROM operations WHERE kind='admin'").first<number>("c");
+  assert.equal((await post("/api/admin/logs/clear", { scope: "dev" }, owner)).status, 200);
+  const afterAudit = await db.prepare("SELECT COUNT(*) AS c FROM operations WHERE kind='admin'").first<number>("c");
+  assert.equal(afterAudit, (beforeAudit ?? 0) + 1);
+
+  // Ensure maintenance=0 and test idempotency payload conflict + sync reconcile
+  await post("/api/admin/ai-config", {
+    version: dashRes.config.version, model: dashRes.config.model, enabled: 0, pilot: 0,
+    daily: 0, monthly: 0, total_daily: 0, total_monthly: 0, notice: "", maintenance: 0, min_version: 0,
+  }, owner);
+  const userTok = await device();
+  const sameId = "op-idempotency-check-1";
+  assert.equal((await post("/api/sync/push", {
+    id: sameId, baseRevision: 0,
+    changes: [{ key: JSON.stringify(["setting", "spendBudget"]), value: 60000, deleted: false, updatedAt: Date.now() }],
+  }, userTok)).status, 200);
+  assert.equal((await post("/api/sync/push", {
+    id: sameId, baseRevision: 0,
+    changes: [{ key: JSON.stringify(["setting", "spendBudget"]), value: 99000, deleted: false, updatedAt: Date.now() }],
+  }, userTok)).status, 409);
+
+  // Concurrent duplicate month & deleted period + orphan entry reconcile cleanly without crashing
+  const base = L.createEmptyLedger();
+  const d1 = L.startPeriod(base, "2027-06", "6월A", "2027-06-01", 0, "2027-06-01", "2027-06-30");
+  const d2 = L.startPeriod(base, "2027-06", "6월B", "2027-06-01", 0, "2027-06-01", "2027-06-30");
+  const mergedDup = model.inflate(model.reconcile({ ...model.flatten(d1), ...model.flatten(d2) }));
+  assert.equal(mergedDup.periods.length, 1);
+
+  const orphanEntities = model.flatten(d1);
+  const pId = d1.periods[0].id;
+  delete orphanEntities[JSON.stringify(["period", pId])];
+  orphanEntities[JSON.stringify(["entry", "e-orphan"])] = {
+    id: "e-orphan", periodId: pId, name: "고아", kind: "EXPENSE", amount: 1000,
+    date: "2027-06-05", account: "", memo: "", ruleId: null, due: null, unconfirmed: false,
+  };
+  assert.equal(model.inflate(model.reconcile(orphanEntities)).periods.length, 0);
+
+  // Vision checkQuota rejects with 429 BEFORE unseal() even when encrypted_key is corrupted,
+  // and corrupted key with positive quota returns clean 503 unavailable instead of 500
+  const dash2 = await (await post("/api/admin/dashboard", {}, owner)).json() as { config: { version: string; model: string } };
+  await post("/api/admin/ai-config", {
+    version: dash2.config.version, key: "AQ.secret-example", model: dash2.config.model, enabled: 1, pilot: 0,
+    daily: 0, monthly: 0, total_daily: 0, total_monthly: 0, notice: "", maintenance: 0, min_version: 0,
+  }, owner);
+  await db.prepare("UPDATE access_policy SET vision='approved' WHERE user_id=(SELECT user_id FROM device_tokens WHERE hash=?)")
+    .bind(await digest(userTok)).run();
+  await db.prepare("UPDATE service_config SET encrypted_key='bad.key' WHERE id=1").run();
+  assert.equal((await post("/api/vision/analyze", { mode: "ENTRIES", images: ["/9j/AA=="] }, userTok)).status, 429);
+
+  await db.prepare("UPDATE service_config SET daily=5, monthly=5, total_daily=5, total_monthly=5 WHERE id=1").run();
+  assert.equal((await post("/api/vision/analyze", { mode: "ENTRIES", images: ["/9j/AA=="] }, userTok)).status, 503);
 });

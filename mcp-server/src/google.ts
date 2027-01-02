@@ -229,15 +229,16 @@ async function linkDevice(env: Env, app: App, profile: Profile, tokenHash: strin
   const owner = profile.email === ownerEmail(env);
   if (app.channel === "admin" && !owner) throw ownerOnly();
   const [linked, legacy, canonical] = await Promise.all([
-    db.prepare(`SELECT g.user_id,p.tier FROM google_identities g JOIN access_policy p ON p.user_id=g.user_id
-      WHERE g.google_sub=? AND g.app_channel=?`).bind(profile.sub, app.channel).first<{ user_id: string; tier: string }>(),
-    app.legacyHash ? db.prepare(`SELECT d.user_id,p.tier,g.google_sub FROM device_tokens d JOIN access_policy p ON p.user_id=d.user_id
+    db.prepare(`SELECT g.user_id,p.tier,p.blocked FROM google_identities g JOIN access_policy p ON p.user_id=g.user_id
+      WHERE g.google_sub=? AND g.app_channel=?`).bind(profile.sub, app.channel).first<{ user_id: string; tier: string; blocked: number }>(),
+    app.legacyHash ? db.prepare(`SELECT d.user_id,p.tier,p.blocked,g.google_sub FROM device_tokens d JOIN access_policy p ON p.user_id=d.user_id
       LEFT JOIN google_identities g ON g.user_id=d.user_id AND g.app_channel=d.app_channel WHERE d.hash=? AND d.app_channel=?`)
-      .bind(app.legacyHash, app.channel).first<{ user_id: string; tier: string; google_sub: string | null }>() : null,
+      .bind(app.legacyHash, app.channel).first<{ user_id: string; tier: string; blocked: number; google_sub: string | null }>() : null,
     app.channel === "admin" ? db.prepare(`SELECT p.user_id FROM access_policy p
       WHERE p.app_channel='admin' AND p.tier='OWNER' AND NOT EXISTS (SELECT 1 FROM google_identities g WHERE g.user_id=p.user_id)
       ORDER BY COALESCE(p.requested_at,0),p.user_id LIMIT 1`).first<string>("user_id") : null,
   ]);
+  if (linked?.blocked || legacy?.blocked) throw new Problem(403, "blocked", "차단된 계정이에요.");
   if (linked?.tier === "OWNER" && !owner) throw ownerOnly();
   if (legacy?.google_sub && legacy.google_sub !== profile.sub) throw mismatch();
   if (!owner && legacy?.tier === "OWNER") throw ownerOnly();

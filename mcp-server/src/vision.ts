@@ -23,6 +23,27 @@ const common = z.object({
 const entries = common.extend({ date: field, note: field });
 const rules = common.extend({ day: z.int().nullable(), variable: z.boolean() });
 
+async function checkQuota(db: D1Database, p: Policy, c: Config) {
+  const userDaily = p.daily ?? c.daily;
+  const userMonthly = p.monthly ?? c.monthly;
+  if (c.total_daily <= 0 || c.total_monthly <= 0 || userDaily <= 0 || userMonthly <= 0) {
+    throw new Problem(429, "quota", "사진 인식 한도에 도달했거나 설정이 변경됐어요.");
+  }
+  const { day, month } = windows(Date.now());
+  const row = await db.prepare(`SELECT
+    COUNT(*) FILTER(WHERE created_at>=?) AS total_day,
+    COUNT(*) FILTER(WHERE created_at>=?) AS total_month,
+    COUNT(*) FILTER(WHERE user_id=? AND created_at>=?) AS user_day,
+    COUNT(*) FILTER(WHERE user_id=? AND created_at>=?) AS user_month
+    FROM operations WHERE kind='vision' AND created_at>=?`)
+    .bind(day, month, p.user_id, day, p.user_id, month, month)
+    .first<{ total_day: number; total_month: number; user_day: number; user_month: number }>();
+  if (row && (row.total_day >= c.total_daily || row.total_month >= c.total_monthly ||
+      row.user_day >= userDaily || row.user_month >= userMonthly)) {
+    throw new Problem(429, "quota", "사진 인식 한도에 도달했거나 설정이 변경됐어요.");
+  }
+}
+
 async function reserve(db: D1Database, p: Policy, c: Config) {
   const now = Date.now();
   const { day, month } = windows(now);
@@ -72,6 +93,7 @@ async function upstreamErrorCode(request: Request, response: Response) {
 
 export async function analyze(request: Request, env: Env, p: Policy, c: Config) {
   requireAccess(p, c, "vision");
+  await checkQuota(env.DB, p, c);
   const parsed = input.safeParse(await readJson(request, 12_000_000));
   if (!parsed.success) throw new Problem(400, "invalid_images", "사진을 다시 선택해 주세요.");
   const { mode, images } = parsed.data;

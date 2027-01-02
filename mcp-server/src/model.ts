@@ -106,6 +106,7 @@ const shared = globalThis as unknown as {
     inflate(entities: Entities): Ledger;
     diff(before: Entities, after: Entities): Change[];
     apply(entities: Entities, changes: Change[]): Entities;
+    reconcile(entities: Entities): Entities;
   };
 };
 
