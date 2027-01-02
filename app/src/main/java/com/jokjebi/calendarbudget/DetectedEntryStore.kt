@@ -126,13 +126,17 @@ internal object DetectedEntryStore {
                 if (it.id == existing.id) it.copy(direction = knownDirection) else it
             }
             val saved = save(prefs, entries.map { if (it.id == updated.id) updated else it }, nextRecent)
+            if (!saved) AppLog.e(context, "AutoDetect", "detect.store")
             return if (saved) Capture(updated, false) else null
         }
 
         val entry = DetectedEntry(UUID.randomUUID().toString(), receivedAt, transaction)
         val nextRecent = if (test) recent else recent + Recent(entry.id, receivedAt, transaction.amount, transaction.direction)
         val nextEntries = (entries + entry).takeLast(INBOX_LIMIT)
-        if (!save(prefs, nextEntries, nextRecent)) return null
+        if (!save(prefs, nextEntries, nextRecent)) {
+            AppLog.e(context, "AutoDetect", "detect.store")
+            return null
+        }
         entries.filter { old -> nextEntries.none { it.id == old.id } }.forEach { DetectedEntryNotifications.cancel(context, it.id) }
         scheduleExpiry(context, nextEntries)
         return Capture(entry, true)
@@ -145,7 +149,10 @@ internal object DetectedEntryStore {
     fun dismiss(context: Context, id: String): Boolean {
         val entries = pending(context)
         val remaining = entries.filterNot { it.id == id }
-        if (entries.size != remaining.size && !writeEntries(preferences(context), remaining).commit()) return false
+        if (entries.size != remaining.size && !writeEntries(preferences(context), remaining).commit()) {
+            AppLog.e(context, "AutoDetect", "detect.store")
+            return false
+        }
         DetectedEntryNotifications.cancel(context, id)
         scheduleExpiry(context, remaining)
         return true
@@ -154,7 +161,10 @@ internal object DetectedEntryStore {
     @Synchronized
     fun clear(context: Context): Boolean {
         val entries = pending(context)
-        if (!writeEntries(preferences(context), emptyList()).commit()) return false
+        if (!writeEntries(preferences(context), emptyList()).commit()) {
+            AppLog.e(context, "AutoDetect", "detect.store")
+            return false
+        }
         entries.forEach { DetectedEntryNotifications.cancel(context, it.id) }
         scheduleExpiry(context, emptyList())
         return true

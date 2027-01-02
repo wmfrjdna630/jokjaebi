@@ -1908,6 +1908,70 @@ body.is-test-build .app-header {
 .admin-console textarea {
   height: auto;
 }
+.log-filters {
+  padding: 8px 0;
+}
+
+.log-filters > summary,
+.log-card > summary {
+  cursor: pointer;
+}
+
+.log-filters .setting-row {
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+
+.log-filters .batch-field {
+  min-width: 100px;
+  flex: 1 1 100px;
+}
+
+.log-card {
+  padding: 10px 12px;
+  overflow-wrap: anywhere;
+}
+
+.log-title {
+  display: inline;
+}
+
+.log-title > * {
+  margin-inline-end: 6px;
+}
+
+.log-level {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: #eee8ee;
+  color: #42374c;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.log-level-error {
+  background: #ffe1e3;
+  color: #8d1930;
+}
+
+.log-level-warn {
+  background: #ffeed0;
+  color: #674100;
+}
+
+.log-context {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.log-detail {
+  display: grid;
+  gap: 5px;
+  margin-top: 10px;
+}
 
 </style>
 </head>
@@ -1939,6 +2003,30 @@ body.is-test-build .app-header {
   <input id="backup-file-input" type="file" accept=".json,application/json" class="sr-only" />
 
   <script>
+(function (global) {
+  'use strict';
+
+  const bridge = global.JokjebiAndroid;
+  if (typeof bridge?.logEvent !== 'function') return;
+  const types = new Set(['Error', 'TypeError', 'RangeError', 'SyntaxError', 'ReferenceError']);
+  const appSource = /^https:\/\/appassets\.androidplatform\.net\/assets\/([a-z-]+\.js)$/;
+
+  function event(code, type = '', file = '', line = 0) {
+    const location = appSource.exec(file);
+    try {
+      bridge.logEvent(code, types.has(type) ? type : '', location && line > 0 ? location[1] + ':' + line : '');
+    } catch (_) {
+      // A broken diagnostics bridge must not interrupt the app.
+    }
+  }
+
+  global.JokjebiLogger = { event };
+  global.addEventListener('error', error =>
+    event('web.runtime', error.error?.name, error.filename, error.lineno));
+  global.addEventListener('unhandledrejection', rejection =>
+    event('web.rejection', rejection.reason?.name));
+})(globalThis);
+
 (function (global) {
   'use strict';
 
@@ -4202,6 +4290,7 @@ body.is-test-build .app-header {
         if (app.canSync()) completeJournal();
       } catch (error) {
         paused = true;
+        global.JokjebiLogger?.event('sync.state');
         syncError = '기기에 저장된 동기화 기록을 읽지 못했어요.';
       }
       schedule();
@@ -4287,6 +4376,8 @@ body.is-test-build .app-header {
       } else {
         persist(newest);
       }
+      global.JokjebiLogger?.event('sync.complete');
+      if (conflicts) global.JokjebiLogger?.event('sync.conflict');
       if (conflicts) app.notice(`최근 변경이 ${conflicts}개 항목에 반영됐어요.`);
       if (localEdits.length) schedule();
     }
@@ -4362,7 +4453,9 @@ body.is-test-build .app-header {
         app.changed();
       },
       admin: (name, body) => {
-        if (!bridge.isAdminBuild?.() || !['dashboard', 'users', 'ai-config'].includes(name)) throw new Error('관리자 인증이 필요해요.');
+        if (!bridge.isAdminBuild?.() || !['dashboard', 'users', 'ai-config', 'logs', 'logs/clear'].includes(name)) {
+          throw new Error('관리자 인증이 필요해요.');
+        }
         return request(name, body);
       },
       connectOwner: (owner) => action(async () => {
@@ -4644,6 +4737,7 @@ body.is-test-build .app-header {
     try {
       fn();
     } catch (err) {
+      global.JokjebiLogger?.event('ledger.validation', err?.name);
       showToast(err && err.message ? err.message : '변경 사항을 저장하지 못했어요.');
     }
   }
@@ -5775,7 +5869,7 @@ body.is-test-build .app-header {
     if (!isAdmin || loadingAdmin) return;
     if (global.JokjebiAdmin) {
       global.JokjebiAdmin({ el, cloud, openModal, openConfirmDialog, closeAllModals, showToast,
-        field: batchField, select: batchSelect });
+        field: batchField, select: batchSelect, copyText: copyGptText });
       return;
     }
     loadingAdmin = true;
@@ -6143,6 +6237,7 @@ body.is-test-build .app-header {
     try {
       parsed = F.decodeBackup(rawText);
     } catch (_) {
+      global.JokjebiLogger?.event('backup.restore');
       showToast('가계부 JSON 백업을 읽지 못했어요.');
       return;
     }
@@ -7863,6 +7958,7 @@ body.is-test-build .app-header {
       if (error) throw new Error(error);
       openBatchReview(mode, B.parse(raw, mode, state.ledger));
     } catch (err) {
+      if (!error) global.JokjebiLogger?.event('vision.result', err?.name);
       dialog.imageError.textContent = err.message;
     }
   };

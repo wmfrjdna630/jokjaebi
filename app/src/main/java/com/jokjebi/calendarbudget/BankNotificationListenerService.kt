@@ -19,9 +19,9 @@ class BankNotificationListenerService : NotificationListenerService() {
             ?: extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.takeIf(String::isNotBlank)
             ?: messageText(notification)
             ?: return
-        val transaction = TransactionNotificationParser.parse(
-            sbn.packageName, title, body, sbn.postTime, config.allowKakaoAlimTalk
-        ) ?: return
+        val transaction = runCatching {
+            TransactionNotificationParser.parse(sbn.packageName, title, body, sbn.postTime, config.allowKakaoAlimTalk)
+        }.onFailure { AppLog.e(this, "AutoDetect", "detect.parse", it) }.getOrNull() ?: return
         val capture = DetectedEntryStore.capture(this, transaction, sbn.postTime) ?: return
         DetectedEntryPrompts.get(this).present(capture, config)
     }

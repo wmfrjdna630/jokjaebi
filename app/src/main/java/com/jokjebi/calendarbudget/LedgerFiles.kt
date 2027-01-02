@@ -92,6 +92,8 @@ private fun Period.asJson() = JSONObject()
     .put("extensionDays", extensionDays)
     .put("skippedOccurrences", JSONArray(skippedOccurrences))
 
+internal class BackupFormatException(val code: String) : IllegalStateException("지원하지 않는 백업 형식이에요.")
+
 internal fun decodeBackup(bundle: JSONObject): Ledger {
     val state = bundle.getJSONObject("state")
     val ledger = when (bundle.integer("version")) {
@@ -106,7 +108,7 @@ internal fun decodeBackup(bundle: JSONObject): Ledger {
                 decodeReminder(state.optJSONObject("reminder")),
             )
         }
-        else -> error("지원하지 않는 백업 버전이에요.")
+        else -> throw BackupFormatException("version")
     }
     validate(ledger)
     return ledger

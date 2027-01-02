@@ -16,7 +16,7 @@ $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 
 $html = [System.IO.File]::ReadAllText((Join-Path $webPath 'index.html'), $utf8NoBom)
 $css = [System.IO.File]::ReadAllText((Join-Path $webPath 'styles.css'), $utf8NoBom)
-$scriptNames = @('ledger.js', 'files.js', 'batch-import.js', 'sync-model.js', 'cloud-sync.js', 'app.js')
+$scriptNames = @('logger.js', 'ledger.js', 'files.js', 'batch-import.js', 'sync-model.js', 'cloud-sync.js', 'app.js')
 
 $iconBytes = [System.IO.File]::ReadAllBytes((Join-Path $webPath 'ledger_icon.png'))
 $iconDataUri = 'data:image/png;base64,' + [Convert]::ToBase64String($iconBytes)
