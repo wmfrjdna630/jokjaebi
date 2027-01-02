@@ -16,6 +16,7 @@
   const isTestBuild = Boolean(isAndroidApp && typeof bridge.isTestBuild === 'function' && bridge.isTestBuild());
 
   const isAdmin = Boolean(bridge?.isAdminBuild?.());
+  const supportsWidget = !isAdmin && typeof bridge?.getWidgetConfig === 'function';
   const managed = isAndroidApp;
   const state = {
     ledger: L.createEmptyLedger(),
@@ -1370,6 +1371,7 @@
     ]);
     els.pageBody.appendChild(reminderPanel);
 
+    if (supportsWidget) els.pageBody.appendChild(renderWidgetSettings());
     if (supportsAutoDetect) els.pageBody.appendChild(renderAutoDetectSettings());
 
     const backupPanel = el('section', { className: 'panel mt-12' }, [
@@ -1391,6 +1393,31 @@
       ]),
     ]);
     els.pageBody.appendChild(backupPanel);
+
+    if (isAndroidApp && typeof bridge.appVersionName === 'function') {
+      const versionName = bridge.appVersionName();
+      const versionCode = typeof bridge.appVersionCode === 'function'
+        ? bridge.appVersionCode()
+        : (typeof bridge.versionCode === 'function' ? bridge.versionCode() : null);
+      const channelLabel = isAdmin ? '관리자' : isTestBuild ? '테스트' : '실사용';
+      const versionBadgeClass = isAdmin || isTestBuild ? 'badge badge-slate' : 'badge badge-rose';
+      const versionPanel = el('section', { className: 'panel mt-12' }, [
+        el('h2', { className: 'heading-md', text: '앱 정보' }),
+        el('div', { className: 'settings-stack' }, [
+          el('div', { className: 'setting-row' }, [
+            el('span', { text: '현재 버전' }),
+            el('div', { className: 'version-meta' }, [
+              el('span', { className: versionBadgeClass, text: channelLabel }),
+              el('strong', {
+                className: 'version-value',
+                text: versionCode ? `v${versionName} (${versionCode})` : `v${versionName}`,
+              }),
+            ]),
+          ]),
+        ]),
+      ]);
+      els.pageBody.appendChild(versionPanel);
+    }
   }
 
   function cloudButton(text, onClick, disabled) {
@@ -1547,6 +1574,98 @@
       el('span', { className: 'badge ' + (granted ? 'badge-slate' : 'badge-amber'), text: granted ? '허용됨' : '허용 필요' }),
       el('button', { type: 'button', className: 'btn btn-compact', text: '설정', 'aria-label': title + ' 설정', onClick: openSettings }),
     ]);
+  }
+
+  function renderWidgetSettings() {
+    let config = { privacyMode: 'SHOW_ALL', themeStyle: 'SOLID' };
+    try {
+      config = { ...config, ...JSON.parse(bridge.getWidgetConfig()) };
+    } catch (_) {
+      // use default widget config
+    }
+
+    const privacySelect = el('select', { className: 'field-select', 'aria-label': '위젯 금액 표시 방식' }, [
+      el('option', { value: 'SHOW_ALL', text: '모두 표시 (금액 · 횟수)' }),
+      el('option', { value: 'COUNT_ONLY', text: '횟수만 표시 (금액 숨김)' }),
+      el('option', { value: 'HIDE_ALL', text: '모두 숨김' }),
+    ]);
+    privacySelect.value = config.privacyMode;
+
+    const themeSelect = el('select', { className: 'field-select', 'aria-label': '위젯 배경 스타일' }, [
+      el('option', { value: 'SOLID', text: '기본 (라이트·다크 자동)' }),
+      el('option', { value: 'TRANSLUCENT', text: '반투명 (배경 비침)' }),
+    ]);
+    themeSelect.value = config.themeStyle;
+
+    function save(patch) {
+      if (!bridge.saveWidgetConfig(JSON.stringify({ ...config, ...patch }))) {
+        showToast('위젯 설정을 저장하지 못했어요.');
+      }
+      refreshWidgetSettings();
+    }
+
+    privacySelect.addEventListener('change', () => save({ privacyMode: privacySelect.value }));
+    themeSelect.addEventListener('change', () => save({ themeStyle: themeSelect.value }));
+
+    const canPin = typeof bridge.canPinWidget === 'function' && bridge.canPinWidget();
+    return el('section', { id: 'widget-settings', className: 'panel mt-12' }, [
+      el('h2', { className: 'heading-md', text: '홈 화면 위젯' }),
+      el('div', { className: 'settings-stack' }, [
+        canPin
+          ? el('button', {
+            type: 'button',
+            className: 'btn btn-primary btn-full',
+            text: '홈 화면에 위젯 추가',
+            onClick: () => {
+              if (!bridge.requestPinWidget()) {
+                showToast('홈 화면 빈 곳을 길게 눌러 위젯을 추가해 주세요.');
+              }
+            },
+          })
+          : null,
+        el('label', { className: 'field-group' }, [
+          el('span', { className: 'field-label', text: '금액 표시 방식' }),
+          privacySelect,
+        ]),
+        el('label', { className: 'field-group' }, [
+          el('span', { className: 'field-label', text: '배경 스타일' }),
+          themeSelect,
+        ]),
+        el('div', {
+          className: 'helper-note',
+          text: '기본 5×1(4×1 호환) 크기로 소비 가능 금액·횟수와 + 빠른 추가를 보여줘요. 위젯을 아래로 늘리면(5×2) 다음 고정비 일정도 함께 볼 수 있어요.',
+        }),
+      ]),
+    ]);
+  }
+
+  function refreshWidgetSettings() {
+    document.getElementById('widget-settings')?.replaceWith(renderWidgetSettings());
+  }
+
+  function openWidgetQuickAdd() {
+    if (state.loadError) {
+      showToast('가계부 데이터를 복구한 뒤 거래를 추가해 주세요.');
+      return;
+    }
+    closeAllModals();
+    const today = L.seoulToday();
+    const period = state.ledger.periods.find((p) => p.start <= today && today <= p.end)
+      || L.latestPeriod(state.ledger);
+    if (!period) {
+      setPage('CALENDAR');
+      openPeriodDialog(null);
+      showToast('먼저 첫 관리 월을 시작해 주세요.');
+      return;
+    }
+    if (today > period.end) {
+      openPeriod(period);
+      openPeriodDialog(null);
+      showToast('이전 관리 월이 끝났어요. 새 관리 월을 먼저 시작해 주세요.');
+      return;
+    }
+    openPeriod(period);
+    openEntryDialog(period, null, null, false, null, { focusAmount: true });
   }
 
   function renderAutoDetectSettings() {
@@ -3194,7 +3313,8 @@
     });
   }
 
-  function openEntryDialog(period, dayIso, entry, confirmMode, draft) {
+  function openEntryDialog(period, dayIso, entry, confirmMode, draft, opts) {
+    const focusAmount = Boolean(opts?.focusAmount);
     const today = L.seoulToday();
     const fixed = Boolean(entry && entry.ruleId != null);
     let date = entry ? entry.date : dayIso || L.clampDate(today, period.start, period.end);
@@ -3428,6 +3548,7 @@
       },
     });
     if (draft) dialog.dataset.detectedId = draft.id;
+    if (focusAmount) requestAnimationFrame(() => amountInput.input.focus());
   }
 
   // Navigation & Global Events
@@ -3458,6 +3579,9 @@
       refreshDetectedInbox();
       if (includeSettings) refreshAutoDetectSettings();
     };
+  }
+  if (supportsWidget) {
+    global.jokjebiOpenQuickAdd = openWidgetQuickAdd;
   }
 
   global.jokjebiHandleBack = function () {

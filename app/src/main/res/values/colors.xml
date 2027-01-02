@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="widget_bg_solid">#FBF6F7</color>
+    <color name="widget_bg_translucent">#D8FBF6F7</color>
+    <color name="widget_border">#EAD8DE</color>
+    <color name="widget_border_translucent">#B8EAD8DE</color>
+
+    <color name="widget_ink">#2E1C22</color>
+    <color name="widget_muted">#68525C</color>
+    <color name="widget_amber">#9A5B13</color>
+    <color name="widget_danger">#C9324B</color>
+
+    <color name="widget_pill_normal_bg">#F2DCE4</color>
+    <color name="widget_pill_normal_border">#E6CAD5</color>
+    <color name="widget_pill_normal_text">#512632</color>
+
+    <color name="widget_pill_amber_bg">#FFF5E6</color>
+    <color name="widget_pill_amber_border">#F0D0A2</color>
+    <color name="widget_pill_amber_text">#9A5B13</color>
+
+    <color name="widget_pill_danger_bg">#FDECEF</color>
+    <color name="widget_pill_danger_border">#F5C2CB</color>
+    <color name="widget_pill_danger_text">#C9324B</color>
+
+    <color name="widget_pill_muted_bg">#F2EAED</color>
+    <color name="widget_pill_muted_border">#E4D5DA</color>
+    <color name="widget_pill_muted_text">#68525C</color>
+
+    <color name="widget_badge_amber_bg">#FFF5E6</color>
+    <color name="widget_badge_amber_text">#9A5B13</color>
+    <color name="widget_badge_rose_bg">#F8E5E9</color>
+    <color name="widget_badge_rose_text">#84354C</color>
+
+    <color name="widget_plus_bg">#512632</color>
+    <color name="widget_plus_ripple">#40FFFFFF</color>
+    <color name="widget_plus_icon">#FFFFFF</color>
+
+    <color name="widget_divider">#EAD8DE</color>
+    <color name="widget_test_badge_bg">#23496D</color>
+    <color name="widget_test_badge_text">#FFFFFF</color>
+</resources>
+

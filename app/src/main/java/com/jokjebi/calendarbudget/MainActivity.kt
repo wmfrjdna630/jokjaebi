@@ -73,6 +73,7 @@ class MainActivity : Activity() {
     private var webViewDisposed = false
     private val pendingGoogleCallback = AtomicReference<Uri?>()
     private var pendingDetectedId: String? = null
+    private var pendingQuickAdd = false
     private var batchImages = emptyList<BatchImage>()
     private var nextBatchImageId = 0
     private var batchImageRevision = 0
@@ -91,7 +92,9 @@ class MainActivity : Activity() {
         AlarmScheduler.ensureChannel(this)
         AppLog.flow(this, AppLog.Level.DEBUG, "App", "app.start")
         pendingDetectedId = savedInstanceState?.getString(EXTRA_DETECTED_ENTRY_ID)
+        pendingQuickAdd = savedInstanceState?.getBoolean("pendingQuickAdd") == true
         readDetectedIntent(intent)
+        readWidgetQuickAdd(intent)
         if (savedInstanceState == null) {
             readBatchShare(intent)
         } else {
@@ -172,6 +175,7 @@ class MainActivity : Activity() {
                     deliverGoogleCallback()
                     refreshAutoDetect()
                     deliverDetectedDraft()
+                    deliverWidgetQuickAdd()
                     deliverBatchImages()
                 }
 
@@ -215,6 +219,7 @@ class MainActivity : Activity() {
                     AlarmScheduler.scheduleNext(applicationContext, store.loadAndMigrateIfNeeded())
                 }
             }
+            BudgetWidgetUpdater.refreshAll(applicationContext)
         }
 
         webView.loadUrl(APP_URL)
@@ -227,6 +232,8 @@ class MainActivity : Activity() {
         readGoogleCallback(intent)
         readDetectedIntent(intent)
         deliverDetectedDraft()
+        readWidgetQuickAdd(intent)
+        deliverWidgetQuickAdd()
         readBatchShare(intent)
     }
 
@@ -284,6 +291,18 @@ class MainActivity : Activity() {
         DetectedEntryNotifications.cancel(this, id)
         val argument = JSONObject.quote(entry.toJson().toString())
         webView.evaluateJavascript("window.jokjebiOpenEntryDraft?.($argument)", null)
+    }
+
+    private fun readWidgetQuickAdd(intent: Intent) {
+        if (intent.action != ACTION_WIDGET_QUICK_ADD) return
+        intent.action = Intent.ACTION_MAIN
+        if (!BuildConfig.IS_ADMIN_APP) pendingQuickAdd = true
+    }
+
+    private fun deliverWidgetQuickAdd() {
+        if (!webReady || !pendingQuickAdd) return
+        pendingQuickAdd = false
+        webView.evaluateJavascript("window.jokjebiOpenQuickAdd?.()", null)
     }
 
     private fun refreshAutoDetect(includeSettings: Boolean = true) {
@@ -579,6 +598,7 @@ class MainActivity : Activity() {
             } catch (error: RuntimeException) {
                 AppLog.e(applicationContext, "Alarm", "alarm.schedule", error)
             }
+            BudgetWidgetUpdater.refreshAll(applicationContext)
             if (decoded.reminder.enabled && decoded.rules.any { it.kind == Kind.EXPENSE && it.notify }) {
                 runOnUiThread { ensureNotificationPermission() }
             }
@@ -643,6 +663,23 @@ class MainActivity : Activity() {
                 DetectedEntryPrompts.get(this@MainActivity).test(DetectedEntryStore.config(this@MainActivity))
             }
         }
+
+        @JavascriptInterface
+        fun getWidgetConfig(): String = WidgetConfigStore.load(this@MainActivity).toJson().toString()
+
+        @JavascriptInterface
+        fun saveWidgetConfig(json: String): Boolean {
+            val config = runCatching { WidgetConfig.fromJson(JSONObject(json)) }.getOrNull() ?: return false
+            if (!WidgetConfigStore.save(this@MainActivity, config)) return false
+            BudgetWidgetUpdater.refreshAll(applicationContext)
+            return true
+        }
+
+        @JavascriptInterface
+        fun canPinWidget(): Boolean = BudgetWidgetUpdater.canRequestPin(this@MainActivity)
+
+        @JavascriptInterface
+        fun requestPinWidget(): Boolean = BudgetWidgetUpdater.requestPin(this@MainActivity)
 
         @JavascriptInterface
         fun exportJson(filename: String, json: String) {
@@ -805,6 +842,7 @@ class MainActivity : Activity() {
         outState.putBoolean("awaitingDestination", awaitingDestination)
         outState.putBoolean("exportIsExcel", exportEvent == "backup.excel")
         outState.putString(EXTRA_DETECTED_ENTRY_ID, pendingDetectedId)
+        outState.putBoolean("pendingQuickAdd", pendingQuickAdd)
         outState.putStringArrayList("batchImages", ArrayList(batchImages.map { it.uri.toString() }))
         outState.putBoolean("batchPickerOpen", batchPickerRevision == batchImageRevision)
         super.onSaveInstanceState(outState)

@@ -1139,6 +1139,19 @@ body.is-test-build .app-header {
   color: var(--ink);
 }
 
+.version-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.version-value {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
 .setting-row input[type="time"] {
   min-height: 40px;
   padding: 4px 10px;
