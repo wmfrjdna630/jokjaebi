@@ -4,12 +4,14 @@
   const services = { vision: '사진 인식', dots: 'GPT 연동' };
   const channels = { prod: '실사용', dev: '테스트', admin: '관리자', server: '서버' };
   const states = { approved: '승인됨', pending: '대기', denied: '거절됨', none: '미신청' };
-  const events = { approve: '승인', deny: '거절', revoke: '해제', block: '계정 차단', unblock: '차단 해제',
+  const events = {
+    approve: '승인', deny: '거절', revoke: '해제', block: '계정 차단', unblock: '차단 해제',
     limits: '등급·한도 변경', key_replace: '키 등록·교체', key_clear: '키 삭제', config: '운영 설정 변경',
     owner_device: '관리자 기기 연결', clear_logs_dev: '테스트 로그 삭제',
     clear_logs_non_error: '비오류 로그 삭제', clear_logs_before_7d: '7일 이전 로그 삭제',
     ok: '인식 성공', parse: '결과 형식 오류', timeout: '시간 초과', network: '연결 오류', pending: '처리 중',
-    conflict: '동기화 충돌', 402: '402 크레딧 부족', 429: '429 호출 제한' };
+    conflict: '동기화 충돌', 402: '402 크레딧 부족', 429: '429 호출 제한'
+  };
   const time = value => value ? new Date(value).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' }) : '기록 없음';
 
   const logTitles = {
@@ -26,7 +28,7 @@
     'auth.device': '기기 인증 오류', 'sync.request': '클라우드 동기화 실패', 'sync.conflict': '클라우드 동기화 충돌',
     'sync.state': '기기 동기화 기록 오류', 'sync.rollback': '동기화 되돌리기 실패', 'sync.complete': '클라우드 동기화 완료',
     'mcp.request': 'GPT 연동 실패', 'mcp.tool': 'GPT 도구 오류', 'admin.request': '관리자 요청 실패',
-    'app.start': '앱 시작', 'web.runtime': '화면 실행 오류', 'web.rejection': '화면 비동기 처리 오류',
+    'app.start': '앱 시작', 'widget.update': '홈 위젯 갱신 실패', 'web.runtime': '화면 실행 오류', 'web.rejection': '화면 비동기 처리 오류',
     'web.console': '웹뷰 실행 오류', 'web.renderer': '웹뷰 예기치 않은 종료', 'server.request': '서버 요청 실패',
   };
   const reasons = {
@@ -46,8 +48,10 @@
     SecurityException: '권한 오류', SocketTimeoutException: '응답 시간 초과', ActivityNotFoundException: '지원 앱 없음',
   };
   const severity = { ERROR: '에러', WARN: '경고', INFO: '정보', DEBUG: '디버그' };
-  const logComponents = { Ledger: '장부', Backup: '백업·내보내기', Alarm: '고정비 알림', AutoDetect: '자동감지',
-    Overlay: '팝업', Vision: '사진 인식', Auth: '인증', Sync: '동기화', Mcp: 'GPT', Admin: '관리자', App: '앱', Web: '웹뷰', Server: '서버' };
+  const logComponents = {
+    Ledger: '장부', Backup: '백업·내보내기', Alarm: '고정비 알림', AutoDetect: '자동감지',
+    Overlay: '팝업', Vision: '사진 인식', Auth: '인증', Sync: '동기화', Mcp: 'GPT', Admin: '관리자', App: '앱', Web: '웹뷰', Server: '서버'
+  };
   const ranges = { '24h': '24시간', '7d': '7일', '30d': '30일' };
   const day = 86_400_000;
   const dateFormat = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric' });
@@ -60,7 +64,7 @@
     const bridge = global.JokjebiAndroid;
     const version = log.version_name || (log.version_code === bridge?.appVersionCode?.()
       ? bridge.appVersionName?.()
-      : ({ 10: '0.2.2', 11: '0.2.3', 12: '0.2.4', 13: '0.2.5' })[log.version_code]);
+      : ({ 10: '0.2.2', 11: '0.2.3', 12: '0.2.4', 13: '0.2.5', 14: '0.3.0' })[log.version_code]);
     return version ? 'v' + version + '(' + log.version_code + ')' : '빌드 ' + log.version_code;
   }
 
@@ -85,7 +89,7 @@
       const last = groups.at(-1);
       const first = last?.item;
       if (first && first.created_at - item.created_at <= 600_000 &&
-          ['user_id', 'app_channel', 'level', 'component', 'event', 'error_type'].every(key => first[key] === item[key])) {
+        ['user_id', 'app_channel', 'level', 'component', 'event', 'error_type'].every(key => first[key] === item[key])) {
         last.count++;
         last.oldest = item.created_at;
       } else groups.push({ item, count: 1, oldest: item.created_at });
@@ -156,12 +160,12 @@
         button('이 기기 로컬 로그', () => showLogs(true)),
         hint('운영 화면을 닫아도 앱을 종료하거나 잠글 때까지 인증이 유지돼요.'),
         el('details', {}, [el('summary', { text: '비상용 관리자 인증' }), field('관리자 인증값', password),
-          button('인증하고 열기', () => {
-            if (busy || !password.value.trim()) return;
-            sessionOwner = password.value.trim();
-            password.value = '';
-            request('dashboard');
-          })]));
+        button('인증하고 열기', () => {
+          if (busy || !password.value.trim()) return;
+          sessionOwner = password.value.trim();
+          password.value = '';
+          request('dashboard');
+        })]));
     }
 
     async function request(action, body = {}) {
@@ -291,12 +295,16 @@
       const notice = el('textarea', { className: 'field-input', value: c.notice, maxlength: 300, rows: 3 });
       const controls = {};
       const logLevel = select([['OFF', '꺼짐'], ['ERROR', '에러만'], ['WARN', '에러+경고 (기본)'],
-        ['INFO', '주요 흐름'], ['DEBUG', '상세 디버그']], c.log_upload_level || 'WARN');
+      ['INFO', '주요 흐름'], ['DEBUG', '상세 디버그']], c.log_upload_level || 'WARN');
       const toggle = (name, title) => {
         controls[name] = el('input', { type: 'checkbox', checked: !!c[name] });
         return el('label', { className: 'setting-row' }, [title, controls[name]]);
       };
       const limit = (name, label) => field(label, controls[name] = number(c[name]));
+      const bridge = global.JokjebiAndroid;
+      const currentAdminVersion = bridge?.appVersionName?.()
+        ? `현재 관리자 앱: v${bridge.appVersionName()}` + (bridge.appVersionCode?.() ? ` (${bridge.appVersionCode()})` : '')
+        : '';
       content.append(
         toggle('enabled', '사진 인식 허용'), toggle('pilot', 'VIP·OWNER만 시범 사용'),
         field('Gemini API 키', key), toggle('clearKey', '등록된 키 삭제'), field('모델', model),
@@ -304,6 +312,7 @@
         row(limit('daily', '기본 일 한도'), limit('monthly', '기본 월 한도')),
         row(limit('total_daily', '전체 일 한도'), limit('total_monthly', '전체 월 한도')),
         toggle('maintenance', '온라인 서비스 점검'), field('공지', notice), limit('min_version', '최소 권장 versionCode'),
+        currentAdminVersion && hint(currentAdminVersion),
         field('로그 수집 레벨', logLevel),
         button('운영 설정 저장', () => {
           try {
@@ -351,8 +360,10 @@
           logItems = items.filter(item => item.created_at >= cutoff && (!filters.component || filters.component === item.component) &&
             (!filters.q || [item.event, item.error_type, item.callsite, item.component].join(' ').toLowerCase().includes(filters.q.toLowerCase())))
             .sort((a, b) => b.created_at - a.created_at);
-          logSummary = { error24h: items.filter(item => item.level === 'ERROR' && item.created_at >= now - day).length,
-            warn24h: items.filter(item => item.level === 'WARN' && item.created_at >= now - day).length };
+          logSummary = {
+            error24h: items.filter(item => item.level === 'ERROR' && item.created_at >= now - day).length,
+            warn24h: items.filter(item => item.level === 'WARN' && item.created_at >= now - day).length
+          };
         } else {
           const body = Object.fromEntries(Object.entries(filters).filter(([, value]) => value));
           if (more) body.cursor = logCursor;
@@ -396,7 +407,7 @@
       copyText('가계부 진단 로그', groups.map(group => {
         const item = group.item;
         return [[severity[item.level], channels[item.app_channel], logTitle(item), appVersion(item),
-          group.count > 1 ? '×' + group.count : ''].filter(Boolean).join(' · '), ...logDetails(group)].join('\n');
+        group.count > 1 ? '×' + group.count : ''].filter(Boolean).join(' · '), ...logDetails(group)].join('\n');
       }).join('\n\n'));
     }
 
@@ -420,8 +431,10 @@
       };
       const groups = groupLogs(logItems);
       const openCards = new Set(Array.from(logSlot.querySelectorAll('.log-card[open]'), node => node.dataset.logId));
-      const search = input('search', searchDraft, { maxlength: 80, placeholder: '이벤트·오류 코드·파일',
-        onInput: event => { searchDraft = event.currentTarget.value; } });
+      const search = input('search', searchDraft, {
+        maxlength: 80, placeholder: '이벤트·오류 코드·파일',
+        onInput: event => { searchDraft = event.currentTarget.value; }
+      });
       const component = select([['', '전체 기능'], ...Object.entries(logComponents)], filters.component,
         () => change('component', component.value));
       const range = select(Object.entries(ranges), filters.range, () => change('range', range.value));
@@ -437,7 +450,7 @@
       logSlot.replaceChildren(
         actions(...(data ? [['problems', '에러·경고'], ['errors', '에러만'], ['all', '전체']].map(([value, name]) =>
           chip(name, () => { local = false; change('view', value); }, !local && filters.view === value)) : []),
-        chip('이 기기 로컬', () => showLogs(true), local)),
+          chip('이 기기 로컬', () => showLogs(true), local)),
         details,
       );
       if (logSummary && !logLoading && !logError) {
@@ -461,8 +474,10 @@
               el('strong', { text: logTitle(item) }),
             ]),
             el('span', { className: 'log-context' }, [
-              el('span', { className: 'muted-text',
-                text: [shortTime(item.created_at), item.user_id && userName(item.user_id), appVersion(item)].filter(Boolean).join(' · ') }),
+              el('span', {
+                className: 'muted-text',
+                text: [shortTime(item.created_at), item.user_id && userName(item.user_id), appVersion(item)].filter(Boolean).join(' · ')
+              }),
               count > 1 && heading('×' + count),
             ]),
           ]),
