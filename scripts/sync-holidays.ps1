@@ -15,6 +15,11 @@ $years = @($response.PSObject.Properties.Name | Sort-Object { [int]$_ })
 if ($years.Count -eq 0) {
     throw 'No holiday years found in response.'
 }
+foreach ($y in $years) {
+    if ($y -notmatch '^\d{4}$') {
+        throw "Invalid holiday year key from remote source: $y"
+    }
+}
 $minYear = [int]$years[0]
 $maxYear = [int]$years[$years.Count - 1]
 
@@ -28,8 +33,14 @@ $ktLines.Add("private const val KR_OFFICIAL_HOLIDAY_MIN_YEAR = $minYear")
 $ktLines.Add("private const val KR_OFFICIAL_HOLIDAY_MAX_YEAR = $maxYear")
 $ktLines.Add('private val KR_OFFICIAL_HOLIDAYS = setOf(')
 
+$parsedDate = [DateTime]::MinValue
 foreach ($y in $years) {
     $dates = @($response.$y.PSObject.Properties.Name | Sort-Object)
+    foreach ($d in $dates) {
+        if ($d -notmatch '^\d{4}-\d{2}-\d{2}$' -or -not [DateTime]::TryParseExact($d, 'yyyy-MM-dd', [System.Globalization.CultureInfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::None, [ref]$parsedDate)) {
+            throw "Invalid holiday date key from remote source: $d"
+        }
+    }
     $jsDates = ($dates | ForEach-Object { "'$_'" }) -join ', '
     $ktDates = ($dates | ForEach-Object { "`"$_`"" }) -join ', '
     $jsLines.Add("    // $y")

@@ -3,6 +3,12 @@ plugins {
     id 'org.jetbrains.kotlin.android' version '2.3.21'
 }
 
+def keystorePropertiesFile = rootProject.file('keystore.properties')
+def keystoreProperties = new Properties()
+if (keystorePropertiesFile.exists()) {
+    keystorePropertiesFile.withInputStream { keystoreProperties.load(it) }
+}
+
 android {
     namespace 'com.jokjebi.calendarbudget'
     compileSdk 36
@@ -12,8 +18,8 @@ android {
         minSdk 30
         targetSdk 36
         buildConfigField 'boolean', 'IS_ADMIN_APP', 'false'
-        versionCode 11
-        versionName '0.2.3'
+        versionCode 12
+        versionName '0.2.4'
     }
 
     signingConfigs {
@@ -29,11 +35,42 @@ android {
                 keyPassword 'android'
             }
         }
+        release {
+            def releasePath = providers.environmentVariable('JOKJEBI_RELEASE_KEYSTORE_PATH').orNull
+                ?: keystoreProperties.getProperty('storeFile')
+            def releaseStorePass = providers.environmentVariable('JOKJEBI_RELEASE_STORE_PASSWORD').orNull
+                ?: keystoreProperties.getProperty('storePassword')
+            def releaseAlias = providers.environmentVariable('JOKJEBI_RELEASE_KEY_ALIAS').orNull
+                ?: keystoreProperties.getProperty('keyAlias')
+            def releaseKeyPass = providers.environmentVariable('JOKJEBI_RELEASE_KEY_PASSWORD').orNull
+                ?: keystoreProperties.getProperty('keyPassword')
+            if (releasePath != null && !releasePath.isBlank()) {
+                if (!file(releasePath).isFile()) {
+                    throw new GradleException('Release keystore file does not exist: ' + releasePath)
+                }
+                storeFile file(releasePath)
+                storePassword releaseStorePass
+                keyAlias releaseAlias
+                keyPassword releaseKeyPass
+            }
+        }
     }
 
     buildTypes {
         debug {
             signingConfig signingConfigs.debug
+        }
+        release {
+            debuggable false
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            if (signingConfigs.release.storeFile != null) {
+                signingConfig signingConfigs.release
+            } else if (providers.environmentVariable('JOKJEBI_DEBUG_KEYSTORE_PATH').orNull != null) {
+                // Obtainium signature continuity during transition to Play Store release signing
+                signingConfig signingConfigs.debug
+            }
         }
     }
 
