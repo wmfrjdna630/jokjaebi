@@ -502,14 +502,15 @@ body.is-test-build .app-header {
 }
 
 .info-icon-btn {
-  width: 18px;
-  height: 18px;
+  position: relative;
+  width: 24px;
+  height: 24px;
   padding: 0;
   border-radius: 50%;
   border: 1.25px solid rgba(81, 38, 50, 0.35);
   background: rgba(255, 255, 255, 0.65);
   color: var(--plum);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   font-style: normal;
   line-height: 1;
@@ -520,6 +521,12 @@ body.is-test-build .app-header {
   flex-shrink: 0;
   font-family: Georgia, "Times New Roman", serif;
   transition: background-color 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+}
+
+.info-icon-btn::after {
+  content: "";
+  position: absolute;
+  inset: -6px;
 }
 
 .info-icon-btn:hover,
@@ -1566,12 +1573,24 @@ body.is-test-build .app-header {
   color: var(--ink);
   font-size: 16px;
   font-family: inherit;
-  outline: none;
 }
 
 .field-input:focus,
 .field-select:focus {
   border-color: var(--rose);
+  outline: 2px solid rgba(81, 38, 50, 0.45);
+  outline-offset: 1px;
+}
+
+button:focus-visible,
+a:focus-visible,
+summary:focus-visible,
+.entry-card:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--plum);
+  outline-offset: 2px;
 }
 
 .field-input::placeholder {
@@ -2818,7 +2837,11 @@ body.is-test-build .app-header {
           if (isAllowanceRule) updatedEntries.push({ ...entry, ...details });
           continue;
         }
-        if (entry.date < today && !entry.unconfirmed) {
+        const scheduledDate = previousRule && entry.due != null
+          ? effectiveDueDate(previousRule, yearMonthFromDate(entry.due)).date
+          : entry.due;
+        const isSameDayPrepay = entry.date === today && scheduledDate != null && entry.date < scheduledDate;
+        if ((entry.date < today || isSameDayPrepay) && !entry.unconfirmed) {
           updatedEntries.push(entry);
           continue;
         }
@@ -2870,18 +2893,24 @@ body.is-test-build .app-header {
       rules: ledger.rules.filter((r) => r.id !== ruleId),
       allowanceId: ledger.allowanceId === ruleId ? null : ledger.allowanceId,
     };
-    const target = (periodId ? result.periods.find((p) => p.id === periodId) : null) || latestPeriod(result);
-    if (target) {
-      const nextPeriod = {
-        ...target,
-        rules: target.rules.filter((r) => r.id !== ruleId),
-        allowanceId: target.allowanceId === ruleId ? null : target.allowanceId,
-        entries: deleteEntries ? target.entries.filter((e) => e.ruleId !== ruleId) : target.entries,
-        skippedOccurrences: deleteEntries
-          ? (target.skippedOccurrences || []).filter((k) => !k.startsWith(`${ruleId}|`))
-          : target.skippedOccurrences || [],
+    const targets = ruleSyncPeriods(result, periodId);
+    const targetIds = new Set(targets.map((p) => p.id));
+    if (targetIds.size) {
+      result = {
+        ...result,
+        periods: result.periods.map((period) => {
+          if (!targetIds.has(period.id)) return period;
+          return {
+            ...period,
+            rules: period.rules.filter((r) => r.id !== ruleId),
+            allowanceId: period.allowanceId === ruleId ? null : period.allowanceId,
+            entries: deleteEntries ? period.entries.filter((e) => e.ruleId !== ruleId) : period.entries,
+            skippedOccurrences: deleteEntries
+              ? (period.skippedOccurrences || []).filter((k) => !k.startsWith(`${ruleId}|`))
+              : period.skippedOccurrences || [],
+          };
+        }),
       };
-      result = replacePeriod(result, nextPeriod);
     }
     return result;
   }
@@ -3566,13 +3595,18 @@ body.is-test-build .app-header {
     };
   }
 
+  const MAX_ID_LEN = 128;
+  const MAX_TEXT_LEN = 200;
+  const MAX_MEMO_LEN = 2000;
+
   function validateLedger(ledger) {
     function checkRules(rules, allowanceId) {
       const ids = new Set();
       for (const r of rules) {
-        if (!r.id || !r.id.trim() || ids.has(r.id)) throw new Error('중복되거나 비어 있는 규칙 ID예요.');
+        if (!r.id || !r.id.trim() || r.id.length > MAX_ID_LEN || ids.has(r.id)) throw new Error('중복되거나 비어 있는 규칙 ID예요.');
         ids.add(r.id);
-        if (!r.name || !r.name.trim()) throw new Error('규칙 이름이 비어 있어요.');
+        if (!r.name || !r.name.trim() || r.name.length > MAX_TEXT_LEN) throw new Error('규칙 이름이 올바르지 않아요.');
+        if (r.account && r.account.length > MAX_TEXT_LEN) throw new Error('계좌 이름이 너무 길어요.');
         if (!L.isIntInRange(r.day, 1, 31)) throw new Error('규칙 예정일이 올바르지 않아요.');
         if (!L.isIntInRange(r.amount, 1, L.MAX_AMOUNT)) throw new Error('규칙 금액이 올바르지 않아요.');
       }
@@ -3595,11 +3629,11 @@ body.is-test-build .app-header {
     const entryIds = new Set();
     for (let i = 0; i < ledger.periods.length; i++) {
       const p = ledger.periods[i];
-      if (!p.id || !p.id.trim() || periodIds.has(p.id)) throw new Error('관리 월 ID가 올바르지 않아요.');
+      if (!p.id || !p.id.trim() || p.id.length > MAX_ID_LEN || periodIds.has(p.id)) throw new Error('관리 월 ID가 올바르지 않아요.');
       periodIds.add(p.id);
       if (periodMonths.has(p.month)) throw new Error('중복된 관리 연월이 있어요.');
       periodMonths.add(p.month);
-      if (!p.title || !p.title.trim()) throw new Error('관리 월 제목이 비어 있어요.');
+      if (!p.title || !p.title.trim() || p.title.length > MAX_TEXT_LEN) throw new Error('관리 월 제목이 올바르지 않아요.');
       L.parseYearMonth(p.month);
       L.parseDateParts(p.start);
       L.parseDateParts(p.end);
@@ -3615,9 +3649,11 @@ body.is-test-build .app-header {
       }
       checkRules(p.rules, p.allowanceId);
       for (const e of p.entries) {
-        if (!e.id || !e.id.trim() || entryIds.has(e.id)) throw new Error('거래 ID가 올바르지 않아요.');
+        if (!e.id || !e.id.trim() || e.id.length > MAX_ID_LEN || entryIds.has(e.id)) throw new Error('거래 ID가 올바르지 않아요.');
         entryIds.add(e.id);
-        if (!e.name || !e.name.trim()) throw new Error('거래 이름이 비어 있어요.');
+        if (!e.name || !e.name.trim() || e.name.length > MAX_TEXT_LEN) throw new Error('거래 이름이 올바르지 않아요.');
+        if (e.account && e.account.length > MAX_TEXT_LEN) throw new Error('계좌 이름이 너무 길어요.');
+        if (e.memo && e.memo.length > MAX_MEMO_LEN) throw new Error('거래 메모가 너무 길어요.');
         if (e.date < p.start || e.date > p.end) throw new Error('거래 날짜가 관리 기간 밖이에요.');
         if (!L.isIntInRange(e.amount, 1, L.MAX_AMOUNT)) throw new Error('거래 금액이 올바르지 않아요.');
         if (e.due != null) {
@@ -4080,13 +4116,13 @@ body.is-test-build .app-header {
       const noPeriod = mode === ENTRIES && Boolean(date && !period);
       const match = mode === RULES
         ? (item) => item.amount === amount && similarName(item.name, row.name)
-        : (item) => item.amount === amount && item.date === date;
+        : (item) => item.kind === row.kind && item.amount === amount && item.date === date && similarName(item.name, row.name);
       const existing = mode === RULES ? ledger.rules : period?.entries || [];
       const existingDuplicate = amount !== null && existing.some(match);
       const duplicate = existingDuplicate || (amount !== null && seen.some(match));
       const enabled = !invalid && !noPeriod;
       const selected = enabled && (row.selected ?? !duplicate);
-      if (enabled) seen.push({ name: row.name, date, amount });
+      if (enabled) seen.push({ name: row.name, kind: row.kind, date, amount });
       return { date, day, amount, period, invalid, noPeriod, existingDuplicate, duplicate, enabled, selected };
     });
   }
@@ -4180,7 +4216,67 @@ body.is-test-build .app-header {
     return result;
   }
 
-  global.JokjebiSyncModel = { flatten, inflate, diff, apply };
+  function reconcile(entities) {
+    const result = Object.assign(Object.create(null), entities);
+    const periodsByMonth = new Map();
+    const survivingPeriods = new Map();
+    for (const [entityKey, value] of Object.entries(result)) {
+      let parsed;
+      try { parsed = JSON.parse(entityKey); } catch { continue; }
+      const [type, id] = parsed;
+      if (type !== 'period' || !value || value.id !== id) continue;
+      if (!periodsByMonth.has(value.month)) periodsByMonth.set(value.month, []);
+      periodsByMonth.get(value.month).push({ key: entityKey, value });
+    }
+    const remappedPeriodIds = new Map();
+    for (const list of periodsByMonth.values()) {
+      list.sort((a, b) => a.value.id.localeCompare(b.value.id));
+      const canonical = list[0];
+      let mergedRules = Array.isArray(canonical.value.rules) ? [...canonical.value.rules] : [];
+      const seenRuleIds = new Set(mergedRules.map((r) => r.id));
+      const mergedSkipped = new Set(canonical.value.skippedOccurrences || []);
+      for (let i = 1; i < list.length; i++) {
+        const dup = list[i];
+        remappedPeriodIds.set(dup.value.id, canonical.value.id);
+        for (const r of dup.value.rules || []) {
+          if (!seenRuleIds.has(r.id)) {
+            seenRuleIds.add(r.id);
+            mergedRules.push(r);
+          }
+        }
+        for (const s of dup.value.skippedOccurrences || []) mergedSkipped.add(s);
+        delete result[dup.key];
+      }
+      const nextPeriod = { ...canonical.value, rules: mergedRules, skippedOccurrences: Array.from(mergedSkipped) };
+      result[canonical.key] = nextPeriod;
+      survivingPeriods.set(canonical.value.id, nextPeriod);
+    }
+    const periodList = Array.from(survivingPeriods.values());
+    for (const [entityKey, value] of Object.entries(result)) {
+      let parsed;
+      try { parsed = JSON.parse(entityKey); } catch { continue; }
+      const [type, id] = parsed;
+      if (type !== 'entry' || !value || value.id !== id) continue;
+      let targetPeriodId = remappedPeriodIds.get(value.periodId) || value.periodId;
+      let target = survivingPeriods.get(targetPeriodId);
+      if (!target || value.date < target.start || value.date > target.end) {
+        const fallback = periodList.find((p) => value.date >= p.start && value.date <= p.end);
+        if (fallback) {
+          target = fallback;
+          targetPeriodId = fallback.id;
+        } else {
+          delete result[entityKey];
+          continue;
+        }
+      }
+      if (targetPeriodId !== value.periodId) {
+        result[entityKey] = { ...value, periodId: targetPeriodId };
+      }
+    }
+    return result;
+  }
+
+  global.JokjebiSyncModel = { flatten, inflate, diff, apply, reconcile };
 })(globalThis);
 
 (function (global) {
@@ -4239,6 +4335,7 @@ body.is-test-build .app-header {
     global.jokjebiCloudResponse = (id, raw) => {
       const handler = requests.get(id);
       if (!handler) return;
+      clearTimeout(handler.timer);
       requests.delete(id);
       try {
         const payload = JSON.parse(raw);
@@ -4252,10 +4349,16 @@ body.is-test-build .app-header {
     function request(action, body = {}) {
       return new Promise((resolve, reject) => {
         const id = ++nextId;
-        requests.set(id, { resolve, reject });
+        const timeoutMs = action === 'vision' ? 100_000 : 35_000;
+        const timer = setTimeout(() => {
+          if (!requests.delete(id)) return;
+          reject(Object.assign(new Error('서버 응답 시간이 초과됐어요. 잠시 후 다시 시도해 주세요.'), { code: 'timeout' }));
+        }, timeoutMs);
+        requests.set(id, { resolve, reject, timer });
         try {
           bridge.cloudRequest(id, action, JSON.stringify(body));
         } catch (error) {
+          clearTimeout(timer);
           requests.delete(id);
           reject(error);
         }
@@ -4358,14 +4461,14 @@ body.is-test-build .app-header {
       const pulled = await request('pull', { since: meta.revision });
       if (!app.canSync()) return;
 
-      const baseline = M.flatten(M.inflate(M.apply(meta.baseline, pulled.changes)));
+      const baseline = M.flatten(M.inflate(M.reconcile(M.apply(meta.baseline, pulled.changes))));
       const local = M.flatten(app.ledger());
       const serverTimes = new Map(pulled.changes.map((change) => [change.key, change.updatedAt]));
       const localEdits = M.diff(reference, local).filter(({ key }) => {
         const updatedAt = meta.editTimes[key];
         return updatedAt === undefined || (serverTimes.get(key) ?? 0) <= updatedAt;
       });
-      const merged = M.apply(baseline, localEdits);
+      const merged = M.reconcile(M.apply(baseline, localEdits));
       M.inflate(merged);
       const editTimes = Object.fromEntries(localEdits.map(({ key }) => [key, meta.editTimes[key] ?? Date.now()]));
       const newest = { ...meta, baseline, revision: pulled.revision, pending: null, editTimes,
@@ -4563,6 +4666,7 @@ body.is-test-build .app-header {
   });
 
   const els = {
+    app: document.getElementById('app'),
     brandBtn: document.getElementById('brand-btn'),
     navTabs: Array.from(document.querySelectorAll('.nav-tab')),
     pageScroll: document.getElementById('page-scroll'),
@@ -4592,14 +4696,28 @@ body.is-test-build .app-header {
       const raw = localStorage.getItem(DISMISSED_BANNER_KEY);
       if (!raw) return {};
       const parsed = JSON.parse(raw);
-      return parsed && typeof parsed === 'object' ? parsed : {};
+      if (!parsed || typeof parsed !== 'object') return {};
+      const today = L.seoulToday();
+      const pruned = {};
+      let changed = false;
+      for (const [key, day] of Object.entries(parsed)) {
+        if (typeof day === 'string' && day >= today) pruned[key] = day;
+        else changed = true;
+      }
+      if (changed) localStorage.setItem(DISMISSED_BANNER_KEY, JSON.stringify(pruned));
+      return pruned;
     } catch (_) {
       return {};
     }
   }
 
   function dismissBannerForToday(key) {
-    state.dismissedBanners[key] = state.renderedDay;
+    const next = {};
+    for (const [k, day] of Object.entries(state.dismissedBanners)) {
+      if (day >= state.renderedDay) next[k] = day;
+    }
+    next[key] = state.renderedDay;
+    state.dismissedBanners = next;
     try {
       localStorage.setItem(DISMISSED_BANNER_KEY, JSON.stringify(state.dismissedBanners));
     } catch (_) {
@@ -5464,13 +5582,20 @@ body.is-test-build .app-header {
         );
       }
 
-      const card = el('div', { className: cardClasses }, cardChildren);
+      const card = el('div', {
+        className: cardClasses,
+        role: 'button',
+        tabindex: '0',
+        'aria-expanded': String(state.activeEntryId === entry.id),
+        dataset: { entryId: entry.id },
+      }, cardChildren);
 
       const swipeWrap = el('div', { className: 'swipe-entry' }, [
-        el('div', { className: 'swipe-delete-bg' }, [
+        el('div', { className: 'swipe-delete-bg', 'aria-hidden': 'true' }, [
           el('button', {
             type: 'button',
             className: 'swipe-delete-btn',
+            tabindex: '-1',
             text: '삭제',
             onClick: (e) => {
               e.stopPropagation();
@@ -5579,6 +5704,18 @@ body.is-test-build .app-header {
       const saved = captureScroll();
       state.activeEntryId = state.activeEntryId === entry.id ? null : entry.id;
       render(saved);
+    });
+
+    card.addEventListener('keydown', (e) => {
+      if (e.target !== card) return;
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        const saved = captureScroll();
+        state.activeEntryId = state.activeEntryId === entry.id ? null : entry.id;
+        render(saved);
+        const restored = els.pageBody.querySelector(`.entry-card[data-entry-id="${CSS.escape(entry.id)}"]`);
+        restored?.focus();
+      }
     });
   }
 
@@ -6284,35 +6421,99 @@ body.is-test-build .app-header {
     while (node.firstChild) node.removeChild(node.firstChild);
   }
 
+  const modalReturnFocus = new WeakMap();
+  const FOCUSABLE_SELECTOR = 'button:not([disabled]):not([tabindex="-1"]), [href]:not([tabindex="-1"]), input:not([disabled]):not([type="hidden"]):not([tabindex="-1"]), select:not([disabled]):not([tabindex="-1"]), textarea:not([disabled]):not([tabindex="-1"]), [tabindex]:not([tabindex="-1"])';
+
+  function setBackgroundInert(inert) {
+    if (els.app) {
+      els.app.inert = inert;
+      els.app.setAttribute('aria-hidden', String(inert));
+    }
+    if (els.backupInput) {
+      els.backupInput.inert = inert;
+      els.backupInput.tabIndex = inert ? -1 : 0;
+    }
+  }
+
+  function focusModalCard(modalEl) {
+    const first = modalEl.querySelector('input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), button:not([disabled])');
+    (first || modalEl).focus();
+  }
+
   function closeAllModals() {
     const cards = state.modalStack.splice(0).reverse();
+    const opener = cards.length ? modalReturnFocus.get(cards[cards.length - 1]) : null;
     clearChildren(els.modalRoot);
     els.modalRoot.classList.add('hidden');
     els.modalRoot.setAttribute('aria-hidden', 'true');
+    setBackgroundInert(false);
     cards.forEach((card) => modalCloseHandlers.get(card)?.());
+    if (opener && opener.isConnected && typeof opener.focus === 'function') opener.focus();
     cloud?.schedule();
   }
 
   function pushModal(modalEl) {
+    if (document.activeElement && document.activeElement !== document.body) {
+      modalReturnFocus.set(modalEl, document.activeElement);
+    }
     state.modalStack.push(modalEl);
     clearChildren(els.modalRoot);
     els.modalRoot.appendChild(modalEl);
     els.modalRoot.classList.remove('hidden');
     els.modalRoot.setAttribute('aria-hidden', 'false');
+    setBackgroundInert(true);
+    focusModalCard(modalEl);
   }
 
   function popModal() {
     const card = state.modalStack.pop();
+    const opener = card ? modalReturnFocus.get(card) : null;
     clearChildren(els.modalRoot);
     if (state.modalStack.length === 0) {
       els.modalRoot.classList.add('hidden');
       els.modalRoot.setAttribute('aria-hidden', 'true');
+      setBackgroundInert(false);
       cloud?.schedule();
     } else {
-      els.modalRoot.appendChild(state.modalStack[state.modalStack.length - 1]);
+      const nextCard = state.modalStack[state.modalStack.length - 1];
+      els.modalRoot.appendChild(nextCard);
+      focusModalCard(nextCard);
     }
     modalCloseHandlers.get(card)?.();
+    if (state.modalStack.length === 0 && opener && opener.isConnected && typeof opener.focus === 'function') {
+      opener.focus();
+    }
   }
+
+  els.modalRoot.addEventListener('keydown', (e) => {
+    const activeCard = state.modalStack[state.modalStack.length - 1];
+    if (!activeCard) return;
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      popModal();
+      return;
+    }
+    if (e.key !== 'Tab') return;
+    const focusables = Array.from(activeCard.querySelectorAll(FOCUSABLE_SELECTOR)).filter(
+      (node) => node.offsetParent !== null && !node.closest('.hidden')
+    );
+    if (!focusables.length) {
+      e.preventDefault();
+      activeCard.focus();
+      return;
+    }
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    if (e.shiftKey) {
+      if (document.activeElement === first || !activeCard.contains(document.activeElement)) {
+        e.preventDefault();
+        last.focus();
+      }
+    } else if (document.activeElement === last || !activeCard.contains(document.activeElement)) {
+      e.preventDefault();
+      first.focus();
+    }
+  });
 
   let backdropDown = false;
   els.modalRoot.addEventListener('pointerdown', (e) => {
@@ -6335,10 +6536,17 @@ body.is-test-build .app-header {
     onPositive,
     onClose,
   }) {
-    const card = el('div', { className: 'modal-card', role: 'dialog', 'aria-modal': 'true' });
+    const titleId = `modal-title-${L.newId()}`;
+    const card = el('div', {
+      className: 'modal-card',
+      role: 'dialog',
+      'aria-modal': 'true',
+      'aria-labelledby': titleId,
+      tabindex: '-1',
+    });
     card.appendChild(
       el('div', { className: 'modal-header' }, [
-        el('h2', { className: 'modal-title', text: title }),
+        el('h2', { id: titleId, className: 'modal-title', text: title }),
         el('button', {
           type: 'button',
           className: 'modal-close-btn',
@@ -6501,8 +6709,12 @@ body.is-test-build .app-header {
   }
 
   function fieldGroup(label, inputEl, extraNode) {
+    const control = inputEl?.matches?.('input, select, textarea, button')
+      ? inputEl
+      : inputEl?.querySelector?.('.amount-input-field, input, select, textarea, button');
+    if (control && !control.id) control.id = `field-${L.newId()}`;
     return el('div', { className: 'field-group' }, [
-      el('label', { className: 'field-label', text: label, for: inputEl.querySelector('.amount-input-field')?.id }),
+      el('label', { className: 'field-label', text: label, for: control?.id || null }),
       inputEl,
       extraNode || null,
     ]);
@@ -6610,40 +6822,6 @@ body.is-test-build .app-header {
     ));
     select.value = value;
     return select;
-  }
-
-  function openGeminiSettings() {
-    const config = JSON.parse(bridge.getBatchGeminiSettings());
-    const key = el('input', {
-      type: 'password', className: 'field-input', autocomplete: 'off',
-      placeholder: config.hasKey ? '저장된 키가 있어요' : 'Gemini API 키 입력',
-    });
-    const model = el('input', {
-      type: 'text', className: 'field-input', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false',
-      value: config.model, placeholder: config.defaultModel,
-    });
-    openModal({
-      title: 'Gemini API 설정',
-      bodyNodes: [
-        batchField('API 키', key),
-        batchField('모델명', model),
-        el('p', { className: 'field-hint', text: 'Google AI Studio의 유료 프로젝트 키를 사용하세요. AI Studio의 Spend에서 프로젝트 월간 지출 한도를 약 1만 원으로 설정할 수 있어요.' }),
-      ],
-      neutral: config.hasKey ? {
-        label: '키 삭제', danger: true, keepOpen: true,
-        action: () => {
-          if (!bridge.clearBatchGeminiKey()) { showToast('API 키를 삭제하지 못했어요.'); return; }
-          popModal();
-          showToast('API 키를 삭제했어요.');
-        },
-      } : null,
-      onPositive: () => {
-        const error = bridge.saveBatchGeminiSettings(key.value.trim(), model.value.trim());
-        if (error) throw new Error(error);
-        key.value = '';
-        showToast('Gemini 설정을 저장했어요.');
-      },
-    });
   }
 
   async function copyBatchPrompt(prompt, textarea) {
@@ -6800,7 +6978,7 @@ body.is-test-build .app-header {
       onPositive: () => tab === 'image' ? requestAnalysis() : preview(),
       onClose: () => {
         batchDialog = null;
-        clearBatchImages();
+        if (!batchRequest) clearBatchImages();
       },
     });
     const action = card.querySelector('.modal-action-positive');
