@@ -22,7 +22,7 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 import javax.net.ssl.HttpsURLConnection
 
-internal class CloudSync(context: Context) {
+internal class CloudSync(private val context: Context) {
     private val credentials = AtomicFile(File(context.noBackupFilesDir, "cloud-sync-credentials"))
     private val state = AtomicFile(File(context.noBackupFilesDir, "cloud-sync-state.json"))
     private val googlePending = AtomicFile(File(context.noBackupFilesDir, "cloud-google-pending.json"))
@@ -34,25 +34,29 @@ internal class CloudSync(context: Context) {
             .put("google", config?.google == true).put("adminUnlocked", adminUnlocked)
             .put("managed", true).toString()
     }.getOrElse {
+        AppLog.e(context, "Auth", "auth.credentials", it)
         JSONObject().put("connected", false).put("url", DEFAULT_ORIGIN).put("managed", true)
             .put("error", "클라우드 인증 정보를 읽지 못했어요. 다시 연결해 주세요.").toString()
     }
 
-    @Synchronized
-    fun loadState(): String = try {
-        state.readFully().toString(Charsets.UTF_8)
-    } catch (_: FileNotFoundException) {
-        ""
+    fun loadState(): String = synchronized(credentialLock) {
+        try {
+            state.readFully().toString(Charsets.UTF_8)
+        } catch (_: FileNotFoundException) {
+            ""
+        }
     }
 
-    @Synchronized
-    fun saveState(value: String): Boolean = runCatching { write(state, value.toByteArray(Charsets.UTF_8)) }.isSuccess
+    fun saveState(value: String): Boolean = synchronized(credentialLock) {
+        runCatching { write(state, value.toByteArray(Charsets.UTF_8)) }
+            .onFailure { AppLog.e(context, "Sync", "sync.state", it) }.isSuccess
+    }
 
     fun lockAdmin() {
         adminUnlocked = false
     }
 
-    fun beginGoogleLogin(): JSONObject = result {
+    fun beginGoogleLogin(): JSONObject = result("Auth", "auth.google") {
         val verifier = randomToken()
         val state = randomToken()
         val challenge = base64Url(MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray(Charsets.US_ASCII)))
@@ -69,15 +73,15 @@ internal class CloudSync(context: Context) {
         response
     }
 
-    fun finishGoogleLogin(uri: Uri): JSONObject = result {
+    fun finishGoogleLogin(uri: Uri): JSONObject = result("Auth", "auth.google") {
         val pending = try {
             JSONObject(googlePending.readFully().toString(Charsets.UTF_8))
         } catch (_: FileNotFoundException) {
-            fail("진행 중인 Google 로그인이 없어요.")
+            throw CloudException("invalid_google_auth", "진행 중인 Google 로그인이 없어요.")
         }
         val age = System.currentTimeMillis() - pending.getLong("createdAt")
         if (age !in 0..22 * 60_000L || uri.getQueryParameters("state").singleOrNull() != pending.getString("state")) {
-            fail("Google 로그인 요청을 확인하지 못했어요. 앱에서 다시 시작해 주세요.")
+            throw CloudException("invalid_google_auth", "Google 로그인 요청을 확인하지 못했어요. 앱에서 다시 시작해 주세요.")
         }
         googlePending.delete()
         when (uri.getQueryParameter("error")) {
@@ -90,28 +94,44 @@ internal class CloudSync(context: Context) {
         val response = request(DEFAULT_ORIGIN, "/api/auth/google/exchange", data)
         val token = response.remove("token") as? String ?: fail("기기 인증 정보를 받지 못했어요.")
         if (!TOKEN.matches(token)) fail("기기 인증 정보를 확인해 주세요.")
-        synchronized(this) {
-            if (!response.optBoolean("sameAccount")) state.delete()
+        synchronized(credentialLock) {
+            if (!response.optBoolean("sameAccount")) {
+                state.delete()
+                if (credentials.baseFile.exists()) retireLogQueue()
+            }
             writeCredentials(Config(DEFAULT_ORIGIN, token, google = true))
         }
+        AppLog.updateLevel(context, response.optString("uploadLevel"))
+        AppLogUploader.kick(context, reconnect = true)
         adminUnlocked = BuildConfig.IS_ADMIN_APP && response.optString("tier") == "OWNER" && !response.optBoolean("blocked")
         response
     }
 
-    fun perform(action: String, raw: String): JSONObject = result {
+    fun perform(action: String, raw: String): JSONObject {
+        val (component, event) = when (action) {
+            "vision" -> "Vision" to "vision.request"
+            "rollback" -> "Sync" to "sync.rollback"
+            "dashboard", "users", "ai-config", "logs", "logs/clear", "owner-device" -> "Admin" to "admin.request"
+            else -> "Sync" to "sync.request"
+        }
+        return result(component, event) { performRequest(action, raw) }
+    }
+
+    private fun performRequest(action: String, raw: String): JSONObject {
         val data = JSONObject(raw)
-        if (BuildConfig.IS_ADMIN_APP && action == "owner-device") {
+        return if (BuildConfig.IS_ADMIN_APP && action == "owner-device") {
             val owner = data.remove("owner") as? String ?: fail("관리자 인증이 필요해요.")
             if (!Regex("[A-Za-z0-9_+=/-]{32,128}").matches(owner)) fail("관리자 인증값을 확인해 주세요.")
             val result = request(DEFAULT_ORIGIN, "/api/admin/owner-device", data, owner)
             val token = result.remove("token") as? String ?: fail("관리자 기기 연결에 실패했어요.")
             if (!TOKEN.matches(token)) fail("기기 인증 정보를 확인해 주세요.")
-            synchronized(this) {
+            synchronized(credentialLock) {
                 state.delete()
+                if (credentials.baseFile.exists()) retireLogQueue()
                 writeCredentials(Config(DEFAULT_ORIGIN, token))
             }
             result
-        } else if (BuildConfig.IS_ADMIN_APP && action in setOf("dashboard", "users", "ai-config")) {
+        } else if (BuildConfig.IS_ADMIN_APP && action in setOf("dashboard", "users", "ai-config", "logs", "logs/clear")) {
             val supplied = (data.remove("owner") as? String).orEmpty()
             val owner = if (supplied.isNotEmpty() && Regex("[A-Za-z0-9_+=/-]{32,128}").matches(supplied)) supplied
                 else if (supplied.isEmpty() && adminUnlocked) readCredentials()?.takeIf { it.google }?.token
@@ -145,7 +165,9 @@ internal class CloudSync(context: Context) {
                 if (action != "disconnect" || error.code != "invalid_device") throw error
                 JSONObject().put("ok", true)
             }
-            if (action == "disconnect") synchronized(this) {
+            if (action == "status") AppLog.updateLevel(context, response.optString("uploadLevel"))
+            if (action == "disconnect") synchronized(credentialLock) {
+                retireLogQueue()
                 credentials.delete()
                 state.delete()
                 googlePending.delete()
@@ -155,13 +177,62 @@ internal class CloudSync(context: Context) {
         }
     }
 
-    private inline fun result(run: () -> JSONObject): JSONObject = try {
+    private fun retireLogQueue() {
+        runCatching { AppLog.stopPendingUpload(context) }
+            .onFailure { android.util.Log.w("Jokjebi.Logs", "Could not retire local upload queue") }
+    }
+
+    fun uploadLogs(): Boolean {
+        if (!AppLogStore.hasPending(context)) return false
+        val config = readCredentials()?.takeIf { it.google && it.origin == DEFAULT_ORIGIN } ?: return false
+        val status = try {
+            request(DEFAULT_ORIGIN, "/api/status", JSONObject(), config.token)
+        } catch (error: CloudException) {
+            if (error.code == "invalid_device") return false
+            throw error
+        }
+        if (status.optBoolean("blocked")) return false
+        val uploadLevel = status.optString("uploadLevel")
+        AppLog.updateLevel(context, uploadLevel)
+        val batch = synchronized(credentialLock) {
+            if (readCredentials() != config) return false
+            AppLogStore.next(context, AppLog.selectedLevel(uploadLevel)) ?: return false
+        }
+        val response = try {
+            request(config.origin, "/api/logs/ingest", batch.body, config.token)
+        } catch (error: CloudException) {
+            when (error.code) {
+                "blocked", "invalid_device" -> return false
+                "invalid_logs", "body_too_large", "invalid_request" -> {
+                    android.util.Log.w("Jokjebi.Logs", "Dropped rejected log batch")
+                    AppLogStore.acknowledge(context, batch.ids)
+                    return AppLogStore.hasPending(context)
+                }
+                else -> throw error
+            }
+        }
+        AppLog.updateLevel(context, response.optString("uploadLevel"))
+        AppLogStore.acknowledge(context, batch.ids)
+        return true
+    }
+
+    private inline fun result(component: String, event: String, run: () -> JSONObject): JSONObject = try {
         run()
     } catch (error: CloudException) {
+        when (error.code) {
+            "google_cancelled", "vision_failed" -> Unit
+            "invalid_device" -> AppLog.w(context, "Auth", "auth.device", code = error.code)
+            else -> AppLog.w(context, component, event, code = error.code)
+        }
         JSONObject().put("error", error.code).put("message", error.message)
-    } catch (_: IOException) {
+    } catch (error: IOException) {
+        AppLog.e(context, component, event, error, if (error is java.net.SocketTimeoutException) "timeout" else "network")
         JSONObject().put("error", "network").put("message", "클라우드에 연결하지 못했어요. 인터넷 연결을 확인해 주세요.")
-    } catch (_: Exception) {
+    } catch (error: CredentialException) {
+        AppLog.e(context, "Auth", "auth.credentials", error)
+        JSONObject().put("error", "cloud_error").put("message", "클라우드 인증 정보를 다시 확인해 주세요.")
+    } catch (error: Exception) {
+        AppLog.e(context, component, event, error)
         JSONObject().put("error", "cloud_error").put("message", "클라우드 요청을 완료하지 못했어요.")
     }
 
@@ -179,25 +250,32 @@ internal class CloudSync(context: Context) {
 
     private data class Config(val origin: String, val token: String, val google: Boolean = false)
 
-    @Synchronized
-    private fun readCredentials(): Config? {
+    private fun readCredentials(): Config? = synchronized(credentialLock) {
         val bytes = try {
             credentials.readFully()
         } catch (_: FileNotFoundException) {
             return null
         }
-        val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, bytes.copyOfRange(0, IV_BYTES)))
-        val json = JSONObject(cipher.doFinal(bytes, IV_BYTES, bytes.size - IV_BYTES).toString(Charsets.UTF_8))
-        return Config(normalizeOrigin(json.getString("url")), json.getString("token"), json.optBoolean("google"))
+        try {
+            val cipher = Cipher.getInstance(TRANSFORMATION)
+            cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, bytes.copyOfRange(0, IV_BYTES)))
+            val json = JSONObject(cipher.doFinal(bytes, IV_BYTES, bytes.size - IV_BYTES).toString(Charsets.UTF_8))
+            Config(normalizeOrigin(json.getString("url")), json.getString("token"), json.optBoolean("google"))
+        } catch (error: Exception) {
+            throw CredentialException(error)
+        }
     }
 
     private fun writeCredentials(config: Config) {
-        val json = JSONObject().put("url", config.origin).put("token", config.token).put("google", config.google).toString()
-        val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.ENCRYPT_MODE, key())
-        check(cipher.iv.size == IV_BYTES)
-        write(credentials, cipher.iv + cipher.doFinal(json.toByteArray(Charsets.UTF_8)))
+        try {
+            val json = JSONObject().put("url", config.origin).put("token", config.token).put("google", config.google).toString()
+            val cipher = Cipher.getInstance(TRANSFORMATION)
+            cipher.init(Cipher.ENCRYPT_MODE, key())
+            check(cipher.iv.size == IV_BYTES)
+            write(credentials, cipher.iv + cipher.doFinal(json.toByteArray(Charsets.UTF_8)))
+        } catch (error: Exception) {
+            throw CredentialException(error)
+        }
     }
 
     private fun key(): SecretKey {
@@ -260,6 +338,8 @@ internal class CloudSync(context: Context) {
         }
     }
 
+    private class CredentialException(cause: Exception) : Exception(cause)
+
     private class CloudException(val code: String, message: String) : Exception(message)
 
     private fun fail(message: String): Nothing = throw CloudException("cloud_error", message)
@@ -269,6 +349,7 @@ internal class CloudSync(context: Context) {
     private fun randomToken() = base64Url(ByteArray(32).also { SecureRandom().nextBytes(it) })
 
     companion object {
+        private val credentialLock = Any()
         private const val DEFAULT_ORIGIN = "https://jokjebi-mcp.ehgns630.workers.dev"
         private const val TRANSFORMATION = "AES/GCM/NoPadding"
         private const val KEY_ALIAS = "jokjebi-cloud-sync-v1"

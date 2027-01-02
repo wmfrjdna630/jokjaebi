@@ -91,7 +91,7 @@ function result(data: unknown, isError = false) {
   return { content: [{ type: "text" as const, text: JSON.stringify(data) }], isError };
 }
 
-export function createServer(store: Store) {
+export function createServer(store: Store, logFailure: (error: unknown) => Promise<void>) {
   const server = new McpServer({ name: "jokjebi-ledger", version: "0.1.0" }, {
     instructions: "족제비 가계부의 금액은 원 단위입니다. 지출이나 수입을 말했다면 즉시 해당 등록 도구를 호출하세요. " +
       "관리 월이 없으면 사용자에게 먼저 물어보세요. 수정·삭제 시 조회로 거래 ID를 찾으세요. " +
@@ -106,6 +106,7 @@ export function createServer(store: Store) {
         try {
           return result(run(await store.ledger(), args as z.output<T>, L.seoulToday()));
         } catch (error) {
+          await logFailure(error);
           return toolError(error);
         }
       });
@@ -128,6 +129,7 @@ export function createServer(store: Store) {
           }
         }));
       } catch (error) {
+        await logFailure(error);
         return toolError(error);
       }
     });
@@ -299,6 +301,7 @@ export function createServer(store: Store) {
     try {
       return result(await store.rollback(args.revision, args.id));
     } catch (error) {
+      await logFailure(error);
       return toolError(error);
     }
   });

@@ -12,8 +12,8 @@ android {
         minSdk 30
         targetSdk 36
         buildConfigField 'boolean', 'IS_ADMIN_APP', 'false'
-        versionCode 10
-        versionName '0.2.2'
+        versionCode 11
+        versionName '0.2.3'
     }
 
     signingConfigs {
@@ -103,7 +103,7 @@ tasks.register('exportWeb') {
     doLast {
         def html = new File(webDir, 'index.html').getText('UTF-8')
         def css = new File(webDir, 'styles.css').getText('UTF-8')
-        def scriptNames = ['ledger.js', 'files.js', 'batch-import.js', 'sync-model.js', 'cloud-sync.js', 'app.js']
+        def scriptNames = ['logger.js', 'ledger.js', 'files.js', 'batch-import.js', 'sync-model.js', 'cloud-sync.js', 'app.js']
         def jsFiles = scriptNames.collect { name ->
             new File(webDir, name).getText('UTF-8').replace('</script>', '<\\/script>')
         }.join('\n')

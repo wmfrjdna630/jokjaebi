@@ -57,7 +57,11 @@ internal object DetectedEntryNotifications {
     @SuppressLint("MissingPermission") // isAllowed covers POST_NOTIFICATIONS, and a concurrent revocation is handled below.
     fun show(context: Context, entry: DetectedEntry, updateOnly: Boolean = false): Boolean {
         val manager = context.getSystemService(NotificationManager::class.java)
-        if (!isAllowed(context) || (updateOnly && manager.activeNotifications.none { it.tag == entry.id })) return false
+        if (!isAllowed(context) || manager == null) {
+            if (!updateOnly) AppLog.w(context, "AutoDetect", "detect.notification", code = "permission")
+            return false
+        }
+        if (updateOnly && manager.activeNotifications.none { it.tag == entry.id }) return false
         manager.createNotificationChannel(NotificationChannel(CHANNEL, "감지된 거래", NotificationManager.IMPORTANCE_HIGH))
         val open = PendingIntent.getActivity(
             context, 0, detectedEntryIntent(context, entry.id), PendingIntent.FLAG_IMMUTABLE
@@ -93,7 +97,8 @@ internal object DetectedEntryNotifications {
         return try {
             manager.notify(entry.id, NOTIFICATION_ID, notification)
             true
-        } catch (_: SecurityException) {
+        } catch (error: SecurityException) {
+            AppLog.w(context, "AutoDetect", "detect.notification", error)
             false
         }
     }

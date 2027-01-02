@@ -11,14 +11,21 @@ class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val store = LedgerStore(File(context.filesDir, "ledger.json"))
         if (!store.exists()) return
-        val ledger = runCatching { store.loadAndMigrateIfNeeded() }.getOrNull() ?: return
+        val ledger = runCatching { store.loadAndMigrateIfNeeded() }.getOrElse {
+            AppLog.e(context, "Alarm", if (intent.action == AlarmScheduler.ACTION_REMINDER) "alarm.deliver" else "alarm.boot", it)
+            return
+        }
 
         if (intent.action == AlarmScheduler.ACTION_REMINDER) {
             val dateText = intent.getStringExtra(AlarmScheduler.EXTRA_TRIGGER_DATE)
-            val triggerDate = dateText?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
-                ?: LocalDate.now(ZoneId.of("Asia/Seoul"))
-            AlarmScheduler.postDueNotifications(context, ledger, triggerDate)
+            val triggerDate = runCatching { LocalDate.parse(dateText.orEmpty()) }.getOrElse {
+                AppLog.w(context, "Alarm", "alarm.date", it)
+                LocalDate.now(ZoneId.of("Asia/Seoul"))
+            }
+            runCatching { AlarmScheduler.postDueNotifications(context, ledger, triggerDate) }
+                .onFailure { AppLog.e(context, "Alarm", "alarm.deliver", it) }
         }
-        AlarmScheduler.scheduleNext(context, ledger)
+        runCatching { AlarmScheduler.scheduleNext(context, ledger) }
+            .onFailure { AppLog.e(context, "Alarm", "alarm.schedule", it) }
     }
 }

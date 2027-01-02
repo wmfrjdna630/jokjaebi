@@ -234,6 +234,7 @@
     try {
       fn();
     } catch (err) {
+      global.JokjebiLogger?.event('ledger.validation', err?.name);
       showToast(err && err.message ? err.message : '변경 사항을 저장하지 못했어요.');
     }
   }
@@ -1365,7 +1366,7 @@
     if (!isAdmin || loadingAdmin) return;
     if (global.JokjebiAdmin) {
       global.JokjebiAdmin({ el, cloud, openModal, openConfirmDialog, closeAllModals, showToast,
-        field: batchField, select: batchSelect });
+        field: batchField, select: batchSelect, copyText: copyGptText });
       return;
     }
     loadingAdmin = true;
@@ -1733,6 +1734,7 @@
     try {
       parsed = F.decodeBackup(rawText);
     } catch (_) {
+      global.JokjebiLogger?.event('backup.restore');
       showToast('가계부 JSON 백업을 읽지 못했어요.');
       return;
     }
@@ -3453,6 +3455,7 @@
       if (error) throw new Error(error);
       openBatchReview(mode, B.parse(raw, mode, state.ledger));
     } catch (err) {
+      if (!error) global.JokjebiLogger?.event('vision.result', err?.name);
       dialog.imageError.textContent = err.message;
     }
   };

@@ -68,11 +68,13 @@ internal class DetectedEntryPrompts private constructor(private val context: Con
                 queue.addLast(entry.id)
                 refresh()
             }
+            else -> AppLog.w(context, "Overlay", "overlay.permission", code = "permission")
         }
     }
 
     fun test(config: AutoDetectConfig) {
         if (config.displayMode == DetectionDisplay.OVERLAY && !Settings.canDrawOverlays(context)) {
+            AppLog.w(context, "Overlay", "overlay.permission", code = "permission")
             tell("다른 앱 위에 표시 권한을 먼저 허용해 주세요.")
             return
         }
@@ -196,7 +198,10 @@ internal class OverlayPopupController(private val context: Context) {
     }
 
     private fun attach(): Boolean {
-        val display = context.getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY) ?: return false
+        val display = context.getSystemService(DisplayManager::class.java)?.getDisplay(Display.DEFAULT_DISPLAY) ?: run {
+            AppLog.w(context, "Overlay", "overlay.display", code = "unavailable")
+            return false
+        }
         val windowType = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
         return try {
             val windowContext = context.createDisplayContext(display).createWindowContext(windowType, null)
@@ -211,13 +216,16 @@ internal class OverlayPopupController(private val context: Context) {
             root = frame
             windowManager = manager
             true
-        } catch (_: WindowManager.BadTokenException) {
+        } catch (error: WindowManager.BadTokenException) {
+            AppLog.e(context, "Overlay", "overlay.display", error)
             dismiss()
             false
-        } catch (_: WindowManager.InvalidDisplayException) {
+        } catch (error: WindowManager.InvalidDisplayException) {
+            AppLog.e(context, "Overlay", "overlay.display", error)
             dismiss()
             false
-        } catch (_: SecurityException) {
+        } catch (error: SecurityException) {
+            AppLog.e(context, "Overlay", "overlay.display", error)
             dismiss()
             false
         }

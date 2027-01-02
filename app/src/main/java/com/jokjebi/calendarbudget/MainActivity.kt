@@ -18,10 +18,12 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
 import android.provider.Settings
-import android.util.Log
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.WindowInsets
+import android.webkit.ConsoleMessage
+import android.webkit.RenderProcessGoneDetail
+import android.webkit.WebChromeClient
 import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -64,7 +66,9 @@ class MainActivity : Activity() {
     private lateinit var webView: WebView
     private var exporting = false
     private var awaitingDestination = false
+    private var exportEvent = "backup.export"
     private var webReady = false
+    private var webViewDisposed = false
     private val pendingGoogleCallback = AtomicReference<Uri?>()
     private var pendingDetectedId: String? = null
     private var batchImages = emptyList<BatchImage>()
@@ -81,7 +85,9 @@ class MainActivity : Activity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        AppLog.restoreLevel(applicationContext)
         AlarmScheduler.ensureChannel(this)
+        AppLog.flow(this, AppLog.Level.DEBUG, "App", "app.start")
         pendingDetectedId = savedInstanceState?.getString(EXTRA_DETECTED_ENTRY_ID)
         readDetectedIntent(intent)
         if (savedInstanceState == null) {
@@ -92,6 +98,7 @@ class MainActivity : Activity() {
         }
         if (savedInstanceState?.getBoolean("batchPickerOpen") == true) batchPickerRevision = batchImageRevision
         awaitingDestination = savedInstanceState?.getBoolean("awaitingDestination") == true
+        if (savedInstanceState?.getBoolean("exportIsExcel") == true) exportEvent = "backup.excel"
         exporting = awaitingDestination
         if (!exporting) exportFile.delete()
 
@@ -119,7 +126,31 @@ class MainActivity : Activity() {
             settings.setSupportZoom(false)
             settings.builtInZoomControls = false
             addJavascriptInterface(Bridge(), "JokjebiAndroid")
+            webChromeClient = object : WebChromeClient() {
+                override fun onConsoleMessage(message: ConsoleMessage): Boolean {
+                    val sourceId = message.sourceId().orEmpty()
+                    val text = message.message().orEmpty()
+                    if (message.messageLevel() == ConsoleMessage.MessageLevel.ERROR &&
+                        sourceId.startsWith(ASSET_PREFIX) &&
+                        !(webReady && text.startsWith("Uncaught "))
+                    ) {
+                        val file = sourceId.removePrefix(ASSET_PREFIX)
+                        AppLog.web(applicationContext, "web.console", "", "$file:${message.lineNumber()}")
+                    }
+                    return true
+                }
+            }
             webViewClient = object : WebViewClient() {
+                override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                    AppLog.e(applicationContext, "Web", "web.renderer")
+                    webReady = false
+                    webViewDisposed = true
+                    frame.removeView(view)
+                    view.destroy()
+                    finish()
+                    return true
+                }
+
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true
 
                 override fun onPageFinished(view: WebView, url: String) {
@@ -189,6 +220,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        AppLogUploader.kick(applicationContext)
         refreshAutoDetect()
         if (webReady) webView.evaluateJavascript("window.jokjebiCloudResume?.()", null)
     }
@@ -448,6 +480,27 @@ class MainActivity : Activity() {
         fun cloudLockAdmin() = cloud.lockAdmin()
 
         @JavascriptInterface
+        fun logEvent(event: String, type: String, callsite: String) {
+            if (event.length <= 64 && type.length <= 64 && callsite.length <= 80) {
+                AppLog.web(applicationContext, event, type, callsite)
+            }
+        }
+
+        @JavascriptInterface
+        fun getLocalLogs(): String? = if (BuildConfig.IS_ADMIN_APP) {
+            runCatching { AppLogStore.local(applicationContext) }.getOrNull()
+        } else "[]"
+
+        @JavascriptInterface
+        fun isDebugBuild(): Boolean = BuildConfig.DEBUG
+
+        @JavascriptInterface
+        fun appVersionCode(): Int = BuildConfig.VERSION_CODE
+
+        @JavascriptInterface
+        fun appVersionName(): String = BuildConfig.VERSION_NAME.substringBefore('-')
+
+        @JavascriptInterface
         fun cloudRequest(id: Int, action: String, body: String) {
             cloudIo.execute {
                 val result = when (action) {
@@ -462,7 +515,8 @@ class MainActivity : Activity() {
                         val url = result.remove("url") as String
                         try {
                             startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                        } catch (_: ActivityNotFoundException) {
+                        } catch (error: ActivityNotFoundException) {
+                            AppLog.w(applicationContext, "Auth", "auth.browser", error)
                             result.put("error", "browser_missing").put("message", "Google 로그인에 사용할 브라우저가 필요해요.")
                         }
                     }
@@ -476,7 +530,8 @@ class MainActivity : Activity() {
             if (!store.exists()) return ""
             return try {
                 encodeBackup(store.load())
-            } catch (_: Exception) {
+            } catch (error: Exception) {
+                AppLog.e(applicationContext, "Ledger", "ledger.load", error)
                 "__LOAD_ERROR__"
             }
         }
@@ -484,15 +539,21 @@ class MainActivity : Activity() {
         @JavascriptInterface
         fun saveLedger(json: String): Boolean = synchronized(store) {
             val decoded = try {
-                decodeBackup(JSONObject(json)).also(store::save)
-            } catch (e: Exception) {
-                Log.e("JokjebiStore", "saveLedger failed (${e.javaClass.simpleName})")
+                decodeBackup(JSONObject(json))
+            } catch (error: Exception) {
+                AppLog.w(applicationContext, "Ledger", "ledger.validation", error)
+                return@synchronized false
+            }
+            try {
+                store.save(decoded)
+            } catch (error: Exception) {
+                AppLog.e(applicationContext, "Ledger", "ledger.save", error)
                 return@synchronized false
             }
             try {
                 AlarmScheduler.scheduleNext(applicationContext, decoded)
-            } catch (_: RuntimeException) {
-                Log.w("CalendarBudget", "Saved the ledger but could not reschedule fixed expense reminders.")
+            } catch (error: RuntimeException) {
+                AppLog.e(applicationContext, "Alarm", "alarm.schedule", error)
             }
             if (decoded.reminder.enabled && decoded.rules.any { it.kind == Kind.EXPENSE && it.notify }) {
                 runOnUiThread { ensureNotificationPermission() }
@@ -601,7 +662,8 @@ class MainActivity : Activity() {
         @Suppress("DEPRECATION")
         startActivityForResult(intent, code)
         true
-    } catch (_: ActivityNotFoundException) {
+    } catch (error: ActivityNotFoundException) {
+        if (code != PICK_IMPORT_IMAGES) AppLog.w(applicationContext, "Backup", "backup.picker", error)
         if (showFailure) message("파일 선택 화면을 열지 못했어요.")
         false
     }
@@ -609,8 +671,10 @@ class MainActivity : Activity() {
     private fun stageExport(filename: String, mime: String, write: (OutputStream) -> Unit) {
         if (exporting) return
         exporting = true
+        exportEvent = if (mime == XLSX_MIME) "backup.excel" else "backup.export"
         io.execute {
-            val success = runCatching { exportFile.outputStream().use(write) }.isSuccess
+            val success = runCatching { exportFile.outputStream().use(write) }
+                .onFailure { AppLog.e(applicationContext, "Backup", exportEvent, it) }.isSuccess
             runOnUiThread {
                 if (isDestroyed) return@runOnUiThread
                 if (!success) {
@@ -651,7 +715,7 @@ class MainActivity : Activity() {
             val success = runCatching {
                 val output = contentResolver.openOutputStream(uri, "wt") ?: throw IOException()
                 output.use { out -> exportFile.inputStream().use { it.copyTo(out) } }
-            }.isSuccess
+            }.onFailure { AppLog.e(applicationContext, "Backup", exportEvent, it) }.isSuccess
             runOnUiThread { finishExport(if (success) "파일을 저장했어요." else "파일을 저장하지 못했어요.") }
         }
     }
@@ -674,16 +738,18 @@ class MainActivity : Activity() {
                     while (true) {
                         val count = it.read(buffer)
                         if (count == -1) break
-                        require(bytes.size() + count <= limit)
+                        if (bytes.size() + count > limit) throw BackupFormatException("size")
                         bytes.write(buffer, 0, count)
                     }
                     val text = bytes.toString(Charsets.UTF_8.name()).removePrefix("\uFEFF")
                     decodeBackup(JSONObject(text))
                     text
                 }
+            }.onFailure {
+                AppLog.w(applicationContext, "Backup", "backup.restore", it, (it as? BackupFormatException)?.code.orEmpty())
             }.getOrNull()
             runOnUiThread {
-                if (isDestroyed) return@runOnUiThread
+                if (isDestroyed || webViewDisposed) return@runOnUiThread
                 if (rawText == null) {
                     webView.evaluateJavascript(
                         "window.jokjebiOnBackupError && window.jokjebiOnBackupError(${JSONObject.quote("가계부 JSON 백업을 읽지 못했어요.")})",
@@ -713,6 +779,7 @@ class MainActivity : Activity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putBoolean("awaitingDestination", awaitingDestination)
+        outState.putBoolean("exportIsExcel", exportEvent == "backup.excel")
         outState.putString(EXTRA_DETECTED_ENTRY_ID, pendingDetectedId)
         outState.putStringArrayList("batchImages", ArrayList(batchImages.map { it.uri.toString() }))
         outState.putBoolean("batchPickerOpen", batchPickerRevision == batchImageRevision)
@@ -721,8 +788,10 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         webReady = false
-        webView.removeJavascriptInterface("JokjebiAndroid")
-        webView.destroy()
+        if (!webViewDisposed) {
+            webView.removeJavascriptInterface("JokjebiAndroid")
+            webView.destroy()
+        }
         batchIo.shutdownNow()
         batchPreviewIo.shutdownNow()
         cloudIo.shutdownNow()

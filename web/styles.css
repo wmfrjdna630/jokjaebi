@@ -1899,3 +1899,67 @@ body.is-test-build .app-header {
 .admin-console textarea {
   height: auto;
 }
+.log-filters {
+  padding: 8px 0;
+}
+
+.log-filters > summary,
+.log-card > summary {
+  cursor: pointer;
+}
+
+.log-filters .setting-row {
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+
+.log-filters .batch-field {
+  min-width: 100px;
+  flex: 1 1 100px;
+}
+
+.log-card {
+  padding: 10px 12px;
+  overflow-wrap: anywhere;
+}
+
+.log-title {
+  display: inline;
+}
+
+.log-title > * {
+  margin-inline-end: 6px;
+}
+
+.log-level {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: #eee8ee;
+  color: #42374c;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.log-level-error {
+  background: #ffe1e3;
+  color: #8d1930;
+}
+
+.log-level-warn {
+  background: #ffeed0;
+  color: #674100;
+}
+
+.log-context {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.log-detail {
+  display: grid;
+  gap: 5px;
+  margin-top: 10px;
+}

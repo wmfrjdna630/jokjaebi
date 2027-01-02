@@ -5,6 +5,8 @@ import { bearerHash, digest, randomToken } from "./auth.ts";
 import { ownerEmail } from "./google.ts";
 import { json, Problem, readJson, type Env } from "./http.ts";
 
+import { clearAdminLogs, logSummary, queryAdminLogs, uploadLevel } from "./logs.ts";
+
 const encode = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes));
 const decode = (value: string) => Uint8Array.from(atob(value), c => c.charCodeAt(0));
 const utf8 = new TextEncoder();
@@ -38,6 +40,7 @@ async function dashboard(db: D1Database) {
   const now = Date.now();
   const { day, month } = windows(now);
   const { encrypted_key, ...config } = await configuration(db);
+  const logs = await logSummary(db, now);
   const [users, counts, recent, audit] = await db.batch([
     db.prepare(`SELECT p.*, g.email, g.display_name,
       (SELECT COUNT(*) FROM snapshots WHERE user_id=p.user_id) AS snapshots,
@@ -53,7 +56,7 @@ async function dashboard(db: D1Database) {
     db.prepare("SELECT user_id,created_at,result FROM operations WHERE kind='admin' ORDER BY created_at DESC LIMIT 20"),
   ]);
   return json({ config: { ...config, hasKey: !!encrypted_key }, users: users.results,
-    counts: counts.results[0], recent: recent.results, audit: audit.results });
+    errorLogs24h: logs?.error24h ?? 0, counts: counts.results[0], recent: recent.results, audit: audit.results });
 }
 
 const limit = z.int().min(0).max(1000000);
@@ -62,6 +65,7 @@ const settings = z.strictObject({
   version: z.string().max(40), key: z.string().regex(/^[A-Za-z0-9._~+/=-]{1,512}$/).optional(),
   clearKey: z.boolean().optional(), model: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$/),
   enabled: flag, pilot: flag, daily: limit, monthly: limit, total_daily: limit, total_monthly: limit,
+  log_upload_level: uploadLevel.optional(),
   notice: z.string().trim().max(300), maintenance: flag, min_version: z.int().min(0).max(2147483647),
 });
 const update = z.strictObject({
@@ -85,9 +89,9 @@ async function saveConfig(env: Env, body: unknown) {
   const next = crypto.randomUUID();
   const [saved] = await env.DB.batch([
     env.DB.prepare(`UPDATE service_config SET version=?, encrypted_key=?, model=?, enabled=?, pilot=?,
-      daily=?, monthly=?, total_daily=?, total_monthly=?, notice=?, maintenance=?, min_version=? WHERE version=?`)
+      daily=?, monthly=?, total_daily=?, total_monthly=?, notice=?, maintenance=?, min_version=?, log_upload_level=? WHERE version=?`)
       .bind(next, secret, s.model, s.enabled, s.pilot, s.daily, s.monthly, s.total_daily, s.total_monthly,
-        s.notice, s.maintenance, s.min_version, s.version),
+        s.notice, s.maintenance, s.min_version, s.log_upload_level ?? current.log_upload_level, s.version),
     env.DB.prepare(`INSERT INTO operations SELECT version,NULL,?,'admin',? FROM service_config WHERE version=?`)
       .bind(Date.now(), s.key ? "key_replace" : s.clearKey ? "key_clear" : "config", next),
   ]);
@@ -177,6 +181,8 @@ export async function admin(request: Request, env: Env, path: string) {
   if (!emergency && !googleOwner) {
     throw new Problem(401, "invalid_admin", "관리자 인증값을 확인해 주세요.");
   }
+  if (path === "/api/admin/logs") return queryAdminLogs(request, env.DB);
+  if (path === "/api/admin/logs/clear") return clearAdminLogs(request, env.DB);
   if (path === "/api/admin/owner-device") return ownerDevice(env.DB, await readJson(request));
   if (path === "/api/admin/ai-config") await saveConfig(env, await readJson(request));
   else if (path === "/api/admin/users") await saveUser(env.DB, await readJson(request));

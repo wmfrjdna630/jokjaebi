@@ -23,7 +23,10 @@ internal object AlarmScheduler {
     private val SEOUL: ZoneId = ZoneId.of("Asia/Seoul")
 
     fun ensureChannel(context: Context) {
-        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        val manager = context.getSystemService(NotificationManager::class.java) ?: run {
+            AppLog.w(context, "Alarm", "alarm.deliver", code = "unavailable")
+            return
+        }
         val channel = NotificationChannel(
             CHANNEL_ID,
             "고정비 알림",
@@ -35,7 +38,10 @@ internal object AlarmScheduler {
     }
 
     fun scheduleNext(context: Context, ledger: Ledger) {
-        val alarmManager = context.getSystemService(AlarmManager::class.java) ?: return
+        val alarmManager = context.getSystemService(AlarmManager::class.java) ?: run {
+            if (ledger.reminder.enabled) AppLog.w(context, "Alarm", "alarm.schedule", code = "unavailable")
+            return
+        }
         val existing = pendingIntent(context, null, PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE)
         if (existing != null) {
             alarmManager.cancel(existing)
@@ -75,11 +81,21 @@ internal object AlarmScheduler {
         if (Build.VERSION.SDK_INT >= 33 &&
             context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {
+            AppLog.w(context, "Alarm", "alarm.permission", code = "permission")
             return
         }
 
         ensureChannel(context)
-        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        val manager = context.getSystemService(NotificationManager::class.java) ?: run {
+            AppLog.w(context, "Alarm", "alarm.deliver", code = "unavailable")
+            return
+        }
+        if (!manager.areNotificationsEnabled() ||
+            manager.getNotificationChannel(CHANNEL_ID)?.importance == NotificationManager.IMPORTANCE_NONE
+        ) {
+            AppLog.w(context, "Alarm", "alarm.permission", code = "permission")
+            return
+        }
         val launchIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }

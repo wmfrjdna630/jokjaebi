@@ -105,6 +105,7 @@
         if (app.canSync()) completeJournal();
       } catch (error) {
         paused = true;
+        global.JokjebiLogger?.event('sync.state');
         syncError = '기기에 저장된 동기화 기록을 읽지 못했어요.';
       }
       schedule();
@@ -190,6 +191,8 @@
       } else {
         persist(newest);
       }
+      global.JokjebiLogger?.event('sync.complete');
+      if (conflicts) global.JokjebiLogger?.event('sync.conflict');
       if (conflicts) app.notice(`최근 변경이 ${conflicts}개 항목에 반영됐어요.`);
       if (localEdits.length) schedule();
     }
@@ -265,7 +268,9 @@
         app.changed();
       },
       admin: (name, body) => {
-        if (!bridge.isAdminBuild?.() || !['dashboard', 'users', 'ai-config'].includes(name)) throw new Error('관리자 인증이 필요해요.');
+        if (!bridge.isAdminBuild?.() || !['dashboard', 'users', 'ai-config', 'logs', 'logs/clear'].includes(name)) {
+          throw new Error('관리자 인증이 필요해요.');
+        }
         return request(name, body);
       },
       connectOwner: (owner) => action(async () => {

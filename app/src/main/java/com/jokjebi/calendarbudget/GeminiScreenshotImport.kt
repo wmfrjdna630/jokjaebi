@@ -29,12 +29,16 @@ internal class GeminiScreenshotImport(private val context: Context, private val 
             if (Thread.currentThread().isInterrupted) fail("사진 인식이 중단됐어요.")
             try {
                 jpegData(uri)
-            } catch (_: Exception) {
+            } catch (error: Exception) {
+                AppLog.e(context, "Vision", "vision.prepare", error, if (error is CompressionFailure) "compress" else "decode")
                 fail("${index + 1}번째 사진을 열지 못했어요. 사진을 다시 선택해 주세요.")
             }
         }
         val mode = JSONObject(schema).getJSONObject("properties").getJSONObject("mode").getJSONArray("enum").getString(0)
-        if (encodedImages.sumOf { it.length } > 11_999_000) fail("사진 용량이 너무 커요. 나눠서 인식해 주세요.")
+        if (encodedImages.sumOf { it.length } > 11_999_000) {
+            AppLog.w(context, "Vision", "vision.prepare", code = "size")
+            fail("사진 용량이 너무 커요. 나눠서 인식해 주세요.")
+        }
         val response = cloud.perform("vision", JSONObject().put("mode", mode).put("images", JSONArray(encodedImages)).toString())
         if (response.has("error")) fail(response.getString("message"))
         return response.toString()
@@ -64,7 +68,7 @@ internal class GeminiScreenshotImport(private val context: Context, private val 
             } else decoded
             try {
                 val output = ByteArrayOutputStream()
-                if (!image.compress(Bitmap.CompressFormat.JPEG, quality, output)) throw IOException()
+                if (!image.compress(Bitmap.CompressFormat.JPEG, quality, output)) throw CompressionFailure()
                 return Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP)
             } finally {
                 if (image !== decoded) image.recycle()
@@ -73,6 +77,8 @@ internal class GeminiScreenshotImport(private val context: Context, private val 
             decoded.recycle()
         }
     }
+
+    private class CompressionFailure : IOException()
 
     private fun fail(message: String): Nothing = throw ScreenshotImportException(message)
 }

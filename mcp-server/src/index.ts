@@ -7,10 +7,12 @@ import { apply, configuration, logConflict, policy, publicSettings, requireAcces
 import { admin } from "./admin.ts";
 import { analyze } from "./vision.ts";
 import { createServer } from "./tools.ts";
+import { ingestLogs, recordServerLog } from "./logs.ts";
 
 export default {
   async fetch(request: Request, env: Env) {
     const url = new URL(request.url);
+    let logUser: string | null = null;
     try {
       const origin = originFor(env, url);
       const path = url.pathname;
@@ -27,7 +29,12 @@ export default {
         const { success } = await env.AUTH_LIMIT.limit({ key: `${isAdmin ? "admin" : path}:${ip}` });
         if (!success) throw new Problem(429, "rate_limited", "잠시 뒤에 연결을 다시 시도해 주세요.");
         if (path === "/oauth/google/callback" && request.method === "GET") return await googleCallback(request, env, url, origin);
-        if (path.startsWith("/oauth/")) return await oauth(request, env, url, origin);
+        if (path.startsWith("/oauth/")) {
+          const response = await oauth(request, env, url, origin);
+          if (response.status >= 400) await recordServerLog(env.DB, { level: "WARN", component: "Mcp",
+            event: "mcp.request", error_type: String(response.status), meta_json: { httpStatus: response.status } });
+          return response;
+        }
         if (path === "/auth/app/start" && ["GET", "POST"].includes(request.method)) return await appStart(request, env, url, origin);
         if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
         if (path === "/api/auth/google/exchange") return await appExchange(request, env);
@@ -41,6 +48,7 @@ export default {
         }
         const user = await mcpUser(request, env.DB, origin);
         if (!user) {
+          await recordServerLog(env.DB, { level: "WARN", component: "Mcp", event: "mcp.request", error_type: "unauthorized" });
           return json({ error: "unauthorized" }, 401, {
             "WWW-Authenticate": `Bearer resource_metadata="${origin}/.well-known/oauth-protected-resource/mcp", scope="${scope}"`,
           });
@@ -48,13 +56,20 @@ export default {
         if (request.method !== "POST") {
           return json({ error: "method_not_allowed" }, 405, { Allow: "POST" });
         }
+        logUser = user;
         requireAccess(await policy(env.DB, user), await configuration(env.DB), "dots");
         const message = await readJson(request, 384_000);
-        const mcp = createServer(new Store(env.DB, user));
+        const mcp = createServer(new Store(env.DB, user), async (error) => {
+          const code = error instanceof Problem ? error.code : "server_error";
+          await recordServerLog(env.DB, { level: error instanceof Problem ? "WARN" : "ERROR", component: "Mcp",
+            event: "mcp.tool", error_type: ["period_not_found", "ledger_operation", "ledger_conflict", "server_error"].includes(code) ? code : "" }, user);
+        });
         const transport = new WebStandardStreamableHTTPServerTransport({ enableJsonResponse: true });
         await mcp.connect(transport);
         try {
           const response = await transport.handleRequest(request, { parsedBody: message });
+          if (response.status >= 400) await recordServerLog(env.DB, { level: "WARN", component: "Mcp",
+            event: "mcp.request", error_type: String(response.status) }, user);
           const headers = new Headers(response.headers);
           headers.set("Cache-Control", "no-store");
           return new Response(response.body, { status: response.status, headers });
@@ -64,6 +79,18 @@ export default {
       }
       if (path.startsWith("/api/") && request.method === "POST") {
         const { user, hash } = await deviceUser(request, env.DB);
+        logUser = user;
+        if (path === "/api/logs/ingest") {
+          const ip = request.headers.get("CF-Connecting-IP") ?? "local";
+          const { success } = await env.AUTH_LIMIT.limit({ key: "logs:" + ip });
+          if (!success) throw new Problem(429, "rate_limited", "잠시 후 다시 시도해 주세요.");
+          const device = await env.DB.prepare(`SELECT d.app_channel FROM device_tokens d
+            JOIN google_identities g ON g.google_sub=d.google_sub AND g.app_channel=d.app_channel AND g.user_id=d.user_id
+            JOIN access_policy p ON p.user_id=d.user_id AND p.app_channel=d.app_channel
+            WHERE d.hash=? AND p.blocked=0`).bind(hash).first<string>("app_channel");
+          if (!device) throw new Problem(403, "blocked", "로그를 전송할 수 없는 계정이에요.");
+          return await ingestLogs(request, env.DB, user, device, (await configuration(env.DB)).log_upload_level);
+        }
         if (path === "/api/status") return json(await status(env.DB, user));
         if (path === "/api/apply") return await apply(request, env.DB, user);
         if (path === "/api/device/revoke-dots") {
@@ -98,6 +125,8 @@ export default {
             try {
               const receipt = await store.push(parsed.data);
               await trackSync(env.DB, user, receipt.conflicts);
+              if (receipt.conflicts) await recordServerLog(env.DB, { level: "WARN", component: "Sync",
+                event: "sync.conflict", error_type: "ledger_conflict", meta_json: { conflicts: receipt.conflicts } }, user);
               return json(receipt);
             } catch (error) {
               if (error instanceof Problem && error.code === "ledger_conflict") await logConflict(env.DB, user);
@@ -113,6 +142,24 @@ export default {
       }
       return json({ error: "not_found" }, 404);
     } catch (error) {
+      if (url.pathname !== "/api/logs/ingest") {
+        const path = url.pathname;
+        const status = error instanceof Problem ? error.status : 500;
+        const code = error instanceof Problem ? error.code : "server_error";
+        const [component, event] = path.startsWith("/api/vision/") ? ["Vision", "vision.request"] as const
+          : path.startsWith("/api/admin/") ? ["Admin", "admin.request"] as const
+          : path === "/mcp" ? ["Mcp", "mcp.request"] as const
+          : code === "invalid_device" ? ["Auth", "auth.device"] as const
+          : path.startsWith("/auth/") || path.startsWith("/api/auth/") || path.startsWith("/oauth/")
+            ? ["Auth", "auth.google"] as const
+          : path === "/api/sync/rollback" ? ["Sync", "sync.rollback"] as const
+          : code === "ledger_conflict" ? ["Sync", "sync.conflict"] as const
+          : path.startsWith("/api/sync/") ? ["Sync", "sync.request"] as const
+          : ["Server", "server.request"] as const;
+        if (code !== "vision_failed") await recordServerLog(env.DB, { level: status >= 500 ? "ERROR" : "WARN",
+          component, event, error_type: code,
+          meta_json: { httpStatus: status } }, logUser);
+      }
       if (error instanceof Problem) return json({ error: error.code, message: error.message }, error.status);
       return json({ error: "server_error", message: "가계부 요청을 처리하지 못했어요." }, 500);
     }

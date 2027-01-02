@@ -1,3 +1,4 @@
+import { recordServerLog } from "./logs.ts";
 import { z } from "zod";
 import { bearerHash, digest, randomToken } from "./auth.ts";
 import { status } from "./access.ts";
@@ -135,6 +136,10 @@ function dotsReturn(dots: Dots, origin: string, params: Record<string, string>, 
   return redirectTo(callback, cookie);
 }
 
+const recordGoogleFailure = (db: D1Database, app: boolean, errorType: "google_failed" | "not_approved") => recordServerLog(db, app
+  ? { level: "WARN", component: "Auth", event: "auth.google", error_type: errorType }
+  : { level: "WARN", component: "Mcp", event: "mcp.request", error_type: errorType });
+
 const dotsUnavailable = () => page("<h1>GPT 연결을 확인해 주세요</h1><p>실사용 족제비 가계부 앱에서 같은 Google 계정으로 로그인한 뒤 GPT 연동을 신청하고 승인을 받아 주세요.</p>", 403);
 
 type Consent = { dots: Dots; user: string; version: string };
@@ -155,6 +160,7 @@ export async function googleCallback(request: Request, env: Env, url: URL, origi
   try {
     profile = await getProfile(env, origin, code, payload.verifier);
   } catch {
+    await recordGoogleFailure(env.DB, row.flow === "app", "google_failed");
     if (row.flow === "app") return appReturn(payload.request as App, { error: "google_failed" }, cleared);
     return page("<h1>Google 로그인을 확인하지 못했어요</h1><p>ChatGPT에서 연결을 다시 시작해 주세요.</p>", 403, { "Set-Cookie": cleared });
   }
@@ -175,7 +181,10 @@ export async function googleCallback(request: Request, env: Env, url: URL, origi
     WHERE g.google_sub=? AND g.app_channel='prod'
     AND p.dots='approved' AND p.cloud='approved' AND p.blocked=0 AND c.id=1 AND c.maintenance=0`)
     .bind(profile.sub).first<{ user_id: string; version: string }>();
-  if (!allowed) return dotsUnavailable();
+  if (!allowed) {
+    await recordGoogleFailure(env.DB, false, "not_approved");
+    return dotsUnavailable();
+  }
   const consentBrowser = randomToken();
   const consent = await saveState(env.DB, "consent", { dots, user: allowed.user_id, version: allowed.version }, consentBrowser);
   const response = page(`<h1>족제비 가계부 GPT 연결</h1><p>${escape(profile.email)}</p>
@@ -204,7 +213,11 @@ export async function confirmDots(request: Request, env: Env, origin: string, in
     CROSS JOIN service_config c WHERE p.user_id=? AND p.version=? AND p.app_channel='prod'
     AND p.dots='approved' AND p.cloud='approved' AND p.blocked=0 AND c.id=1 AND c.maintenance=0`)
     .bind(await digest(code), dots.clientId, `${origin}/mcp`, dots.challenge, Date.now() + 3 * minute, user, version).run();
-  return inserted.meta.changes ? dotsReturn(dots, origin, { code }, cleared) : dotsUnavailable();
+  if (!inserted.meta.changes) {
+    await recordGoogleFailure(env.DB, false, "not_approved");
+    return dotsUnavailable();
+  }
+  return dotsReturn(dots, origin, { code }, cleared);
 }
 
 export function ownerEmail(env: Env) {
