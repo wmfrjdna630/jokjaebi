@@ -60,7 +60,7 @@
     const bridge = global.JokjebiAndroid;
     const version = log.version_name || (log.version_code === bridge?.appVersionCode?.()
       ? bridge.appVersionName?.()
-      : ({ 10: '0.2.2', 11: '0.2.3', 12: '0.2.4' })[log.version_code]);
+      : ({ 10: '0.2.2', 11: '0.2.3', 12: '0.2.4', 13: '0.2.5' })[log.version_code]);
     return version ? 'v' + version + '(' + log.version_code + ')' : '빌드 ' + log.version_code;
   }
 
