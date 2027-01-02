@@ -91,6 +91,7 @@ before(async () => {
   const legacy = L.startPeriod(blank, "2027-01", "기존 관리자 관리 월", "2027-01-01", 0, "2027-01-01", "2027-01-30");
   await new Store(db, shared.id).push(pushSchema.parse({ id: crypto.randomUUID(), baseRevision: 0, changes: ledgerChanges(blank, legacy) }));
   await migrate("0005_channel_isolation.sql");
+  await migrate("0006_app_logs.sql");
 });
 
 after(async () => worker?.dispose());
@@ -115,6 +116,78 @@ function post(path: string, body: unknown, token?: string) {
       ...(token ? { Authorization: `Bearer ${token}` } : {}) },
   });
 }
+
+test("diagnostic logs validate payloads, isolate channels, filter and page results, and expire old rows", async () => {
+  const signedIn = (await appGoogle("log-device", "dev"))!;
+  assert.equal(signedIn.status, 200);
+  const { token } = await signedIn.json() as { token: string };
+  const now = Date.now();
+  const warning = { id: crypto.randomUUID(), created_at: now, app_channel: "prod", source: "android",
+    level: "WARN", component: "Ledger", event: "ledger.load", error_type: "IOException",
+    callsite: "LedgerFiles.kt:22", version_code: 10, meta_json: {} };
+  const error = { ...warning, id: crypto.randomUUID(), created_at: now - 1, level: "ERROR" };
+  const info = { ...warning, id: crypto.randomUUID(), level: "INFO" };
+  const ingest = (logs: unknown[], bearer = token) => post("/api/logs/ingest", { logs }, bearer);
+  const query = (filters: unknown, bearer = owner) => post("/api/admin/logs", filters, bearer);
+  assert.equal((await ingest([warning], randomToken())).status, 401);
+  assert.equal((await ingest([warning], await device())).status, 403);
+  assert.equal((await query({}, token)).status, 401);
+  assert.equal((await post("/api/admin/logs/clear", { scope: "dev" }, token)).status, 401);
+  for (const item of [
+    { ...warning, event: "ledger.secret_note" },
+    { ...warning, error_type: "A_REAL_SECRET" },
+    { ...warning, callsite: "C:/private/LedgerFiles.kt:22" },
+    { ...warning, meta_json: { amount: 50000 } },
+    { ...warning, meta_json: { durationMs: "개인 메모" } },
+    { ...warning, message: "가맹점 이름" },
+    { ...warning, source: "server" },
+  ]) assert.equal((await ingest([item])).status, 400);
+  assert.deepEqual(await (await ingest([warning, error, info])).json(), { accepted: 2, uploadLevel: "WARN" });
+  assert.deepEqual(await (await ingest([warning, error])).json(), { accepted: 0, uploadLevel: "WARN" });
+  const read = { channel: "dev", component: "Ledger", q: "ledger.load", range: "24h", limit: 1 };
+  const first = await (await query(read)).json() as {
+    items: Array<{ id: string; app_channel: string; user_id: string }>;
+    nextCursor: object;
+    summary: { error24h: number; warn24h: number };
+    users: Array<{ user_id: string; nickname: string; app_channel: string; display_name: string | null }>;
+  };
+  assert.equal(first.items[0].app_channel, "dev");
+  assert.equal(first.items[0].id, warning.id);
+  const devUser = first.users.find(u => u.user_id === first.items[0].user_id);
+  assert.equal(devUser?.app_channel, "dev");
+  assert.equal(devUser?.display_name, "<Account log-device>");
+  assert.ok(first.summary.error24h >= 1 && first.summary.warn24h >= 1);
+  assert.ok(first.nextCursor);
+  const second = await (await query({ ...read, cursor: first.nextCursor, userId: first.items[0].user_id })).json() as typeof first;
+  assert.equal(second.items[0].id, error.id);
+  assert.equal(second.nextCursor, null);
+  assert.equal((await (await query({ ...read, view: "errors" })).json() as typeof first).items[0].id, error.id);
+  assert.deepEqual((await (await query({ ...read, channel: "prod" })).json() as typeof first).items, []);
+  await db.prepare("UPDATE service_config SET log_upload_level='DEBUG' WHERE id=1").run();
+  assert.deepEqual(await (await ingest([info])).json(), { accepted: 1, uploadLevel: "DEBUG" });
+  assert.equal((await (await query({ ...read, limit: 5, view: "all" })).json() as typeof first).items.length, 3);
+  await db.prepare("UPDATE access_policy SET blocked=1 WHERE user_id=?").bind(first.items[0].user_id).run();
+  assert.equal((await ingest([warning])).status, 403);
+  await db.prepare("UPDATE service_config SET log_upload_level='WARN' WHERE id=1").run();
+
+  await db.batch([
+    db.prepare("UPDATE app_logs SET created_at=?, received_at=? WHERE id=?").bind(now - 8 * 86_400_000, now - 8 * 86_400_000, info.id),
+    db.prepare("UPDATE app_logs SET created_at=?, received_at=? WHERE id=?").bind(now - 31 * 86_400_000, now - 31 * 86_400_000, error.id),
+    db.prepare("UPDATE app_log_cleanup SET last_run=0 WHERE id=1"),
+  ]);
+  assert.equal((await query({ view: "all", range: "30d" })).status, 200);
+  assert.deepEqual((await db.prepare("SELECT id FROM app_logs WHERE id IN (?, ?, ?)").bind(warning.id, error.id, info.id).all()).results,
+    [{ id: warning.id }]);
+  assert.deepEqual(await (await post("/api/admin/logs/clear", { scope: "dev" }, owner)).json(), { deleted: 1 });
+
+  const failedDots = await startDots("unverified-dots", false);
+  assert.equal(failedDots.consent.status, 403);
+  const mcpLogs = await (await query({ channel: "server", component: "Mcp", q: "google_failed", range: "24h" })).json() as {
+    items: Array<{ component: string; event: string; error_type: string }>;
+  };
+  assert.equal(mcpLogs.items[0]?.event, "mcp.request");
+  assert.equal(mcpLogs.items[0]?.error_type, "google_failed");
+});
 
 async function device() {
   const id = crypto.randomUUID();
@@ -189,7 +262,7 @@ async function appGoogle(sub: string, channel = "prod", legacy?: string, checkPr
   return result;
 }
 
-async function startDots(sub: string) {
+async function startDots(sub: string, verified = true) {
   const register = await post("/oauth/register", { redirect_uris: [redirect], token_endpoint_auth_method: "none" });
   assert.equal(register.status, 201);
   const { client_id } = await register.json() as { client_id: string };
@@ -199,7 +272,7 @@ async function startDots(sub: string) {
     code_challenge_method: "S256", response_type: "code", scope: "ledger", resource,
   });
   const path = `/oauth/authorize?${params}`;
-  const consent = await googleCallback(await send(path, { redirect: "manual" }), sub);
+  const consent = await googleCallback(await send(path, { redirect: "manual" }), sub, verified);
   return { consent, client_id, verifier };
 }
 

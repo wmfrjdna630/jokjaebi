@@ -1,3 +1,4 @@
+import { type UploadLevel } from "./logs.ts";
 import { z } from "zod";
 import { digest, randomToken } from "./auth.ts";
 import { json, Problem, readJson } from "./http.ts";
@@ -30,6 +31,7 @@ export interface Config {
   notice: string;
   maintenance: number;
   min_version: number;
+  log_upload_level: UploadLevel;
 }
 
 export async function configuration(db: D1Database) {
@@ -73,7 +75,7 @@ export async function status(db: D1Database, user: string) {
   const [p, c, identity] = await Promise.all([policy(db, user), configuration(db),
     db.prepare("SELECT email, display_name FROM google_identities WHERE user_id=?").bind(user)
       .first<{ email: string; display_name: string }>()]);
-  return { ...publicSettings(c), id: user.slice(0, 8), nickname: p.nickname, tier: p.tier, appChannel: p.app_channel,
+  return { ...publicSettings(c), uploadLevel: c.log_upload_level, id: user.slice(0, 8), nickname: p.nickname, tier: p.tier, appChannel: p.app_channel,
     email: identity?.email, name: identity?.display_name,
     blocked: !!p.blocked, cloud: p.cloud, dots: p.dots, vision: p.vision, visionReady: visionReady(c, p) };
 }

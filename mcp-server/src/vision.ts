@@ -1,3 +1,4 @@
+import { recordServerLog } from "./logs.ts";
 import { z } from "zod";
 import { requireAccess, type Config, type Policy } from "./access.ts";
 import { unseal, windows } from "./admin.ts";
@@ -50,14 +51,10 @@ async function upstreamErrorCode(request: Request, response: Response) {
       error?: { status?: unknown; message?: unknown; details?: Array<{ reason?: unknown }> };
     };
     const err = parsed?.error;
-    if (typeof err?.status === "string" && /^[A-Z0-9_]{1,40}$/.test(err.status)) tags.push(err.status);
-    if (Array.isArray(err?.details)) {
-      for (const detail of err.details) {
-        if (typeof detail?.reason === "string" && /^[A-Z0-9_]{1,40}$/.test(detail.reason)) {
-          tags.push(detail.reason);
-          break;
-        }
-      }
+    const reasons: Record<string, string> = { API_KEY_INVALID: "API_KEY", MODEL_NOT_FOUND: "MODEL",
+      LOCATION_UNSUPPORTED: "LOCATION_UNSUPPORTED", RESOURCE_EXHAUSTED: "QUOTA" };
+    for (const value of [err?.status, ...(Array.isArray(err?.details) ? err.details.map(detail => detail?.reason) : [])]) {
+      if (typeof value === "string" && Object.hasOwn(reasons, value)) tags.push(reasons[value]);
     }
     if (typeof err?.message === "string") {
       if (/location is not supported/i.test(err.message)) tags.push("LOCATION_UNSUPPORTED");
@@ -70,7 +67,7 @@ async function upstreamErrorCode(request: Request, response: Response) {
   } catch {
     // Ignore non-JSON or oversized error bodies; never persist raw upstream text.
   }
-  return [String(response.status), colo, ...new Set(tags)].filter(Boolean).join(":");
+  return [String(response.status), colo, tags.includes("LOCATION_UNSUPPORTED") ? "LOCATION_UNSUPPORTED" : tags.at(-1)].filter(Boolean).join(":");
 }
 
 export async function analyze(request: Request, env: Env, p: Policy, c: Config) {
@@ -80,6 +77,7 @@ export async function analyze(request: Request, env: Env, p: Policy, c: Config) 
   const { mode, images } = parsed.data;
   const key = await unseal(env, c.encrypted_key!);
   const id = await reserve(env.DB, p, c);
+  const started = Date.now();
   let result = "network";
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 80000);
@@ -107,6 +105,8 @@ export async function analyze(request: Request, env: Env, p: Policy, c: Config) 
     return json(payload);
   } catch {
     if (controller.signal.aborted) result = "timeout";
+    await recordServerLog(env.DB, { level: "ERROR", component: "Vision", event: "vision.upstream_error",
+      error_type: result, meta_json: { images: images.length, durationMs: Date.now() - started } }, p.user_id);
     throw new Problem(502, "vision_failed", "사진 인식이 원활하지 않아요. 잠시 후 다시 시도하거나 직접 입력해 주세요.");
   } finally {
     clearTimeout(timer);
