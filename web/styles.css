@@ -1601,6 +1601,13 @@ textarea:focus-visible {
 
 .amount-input-box:focus-within {
   border-color: var(--rose);
+  outline: 2px solid rgba(81, 38, 50, 0.45);
+  outline-offset: 1px;
+}
+
+.amount-input-box:has(.amount-input-field:focus-visible) {
+  outline: 2px solid var(--plum);
+  outline-offset: 2px;
 }
 
 .amount-input-box .amount-input-field {
@@ -1610,6 +1617,11 @@ textarea:focus-visible {
   padding: 6px 0;
   border: 0;
   background: transparent;
+}
+
+.amount-input-box .amount-input-field:focus,
+.amount-input-box .amount-input-field:focus-visible {
+  outline: none;
 }
 
 .amount-korean-hint {

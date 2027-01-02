@@ -769,6 +769,7 @@
     });
 
     function hideTip() {
+      const wasOpen = activeTip !== null;
       activeTip = null;
       popover.classList.add('hidden');
       popover.classList.remove('align-left', 'align-right');
@@ -776,6 +777,7 @@
       spendInfoBtn.classList.remove('active');
       fixedInfoBtn.setAttribute('aria-expanded', 'false');
       spendInfoBtn.setAttribute('aria-expanded', 'false');
+      return wasOpen;
     }
 
     function toggleTip(which, e) {
@@ -3461,6 +3463,9 @@
   global.jokjebiHandleBack = function () {
     if (state.modalStack.length > 0) {
       popModal();
+      return true;
+    }
+    if (state.closeInfoPopover && state.closeInfoPopover()) {
       return true;
     }
     if (state.page !== 'CALENDAR') {

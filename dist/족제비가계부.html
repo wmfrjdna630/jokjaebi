@@ -1610,6 +1610,13 @@ textarea:focus-visible {
 
 .amount-input-box:focus-within {
   border-color: var(--rose);
+  outline: 2px solid rgba(81, 38, 50, 0.45);
+  outline-offset: 1px;
+}
+
+.amount-input-box:has(.amount-input-field:focus-visible) {
+  outline: 2px solid var(--plum);
+  outline-offset: 2px;
 }
 
 .amount-input-box .amount-input-field {
@@ -1619,6 +1626,11 @@ textarea:focus-visible {
   padding: 6px 0;
   border: 0;
   background: transparent;
+}
+
+.amount-input-box .amount-input-field:focus,
+.amount-input-box .amount-input-field:focus-visible {
+  outline: none;
 }
 
 .amount-korean-hint {
@@ -5375,6 +5387,7 @@ textarea:focus-visible {
     });
 
     function hideTip() {
+      const wasOpen = activeTip !== null;
       activeTip = null;
       popover.classList.add('hidden');
       popover.classList.remove('align-left', 'align-right');
@@ -5382,6 +5395,7 @@ textarea:focus-visible {
       spendInfoBtn.classList.remove('active');
       fixedInfoBtn.setAttribute('aria-expanded', 'false');
       spendInfoBtn.setAttribute('aria-expanded', 'false');
+      return wasOpen;
     }
 
     function toggleTip(which, e) {
@@ -8067,6 +8081,9 @@ textarea:focus-visible {
   global.jokjebiHandleBack = function () {
     if (state.modalStack.length > 0) {
       popModal();
+      return true;
+    }
+    if (state.closeInfoPopover && state.closeInfoPopover()) {
       return true;
     }
     if (state.page !== 'CALENDAR') {
