@@ -1,0 +1,7 @@
+interface:
+  display_name: "Full-App Audit"
+  short_description: "Pre-release quality audit across security, logic, UX, and performance"
+  default_prompt: "Use $full-app-audit to perform a comprehensive pre-release quality audit on this repository without modifying product code."
+
+policy:
+  allow_implicit_invocation: true
