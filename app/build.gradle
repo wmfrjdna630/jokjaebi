@@ -18,8 +18,8 @@ android {
         minSdk 30
         targetSdk 36
         buildConfigField 'boolean', 'IS_ADMIN_APP', 'false'
-        versionCode 12
-        versionName '0.2.4'
+        versionCode 13
+        versionName '0.2.5'
     }
 
     signingConfigs {
