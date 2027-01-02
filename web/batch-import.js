@@ -199,13 +199,13 @@
       const noPeriod = mode === ENTRIES && Boolean(date && !period);
       const match = mode === RULES
         ? (item) => item.amount === amount && similarName(item.name, row.name)
-        : (item) => item.amount === amount && item.date === date;
+        : (item) => item.kind === row.kind && item.amount === amount && item.date === date && similarName(item.name, row.name);
       const existing = mode === RULES ? ledger.rules : period?.entries || [];
       const existingDuplicate = amount !== null && existing.some(match);
       const duplicate = existingDuplicate || (amount !== null && seen.some(match));
       const enabled = !invalid && !noPeriod;
       const selected = enabled && (row.selected ?? !duplicate);
-      if (enabled) seen.push({ name: row.name, date, amount });
+      if (enabled) seen.push({ name: row.name, kind: row.kind, date, amount });
       return { date, day, amount, period, invalid, noPeriod, existingDuplicate, duplicate, enabled, selected };
     });
   }

@@ -413,7 +413,13 @@ internal data class Ledger(
                     if (isAllowanceRule) updatedEntries.add(updateDetails(entry))
                     continue
                 }
-                if (entry.date < today && !entry.unconfirmed) {
+                val scheduledDate = if (previousRule != null && entry.due != null) {
+                    effectiveDueDate(previousRule, YearMonth.from(entry.due)).second
+                } else {
+                    entry.due
+                }
+                val isSameDayPrepay = entry.date == today && scheduledDate != null && entry.date < scheduledDate
+                if ((entry.date < today || isSameDayPrepay) && !entry.unconfirmed) {
                     updatedEntries.add(entry)
                     continue
                 }
@@ -472,15 +478,19 @@ internal data class Ledger(
         )
         val target = (periodId?.let { pid -> result.periods.firstOrNull { it.id == pid } }) ?: result.latest
         if (target != null) {
-            val nextPeriod = target.copy(
-                rules = target.rules.filterNot { it.id == ruleId },
-                allowanceId = if (target.allowanceId == ruleId) null else target.allowanceId,
-                entries = if (deleteEntries) target.entries.filterNot { it.ruleId == ruleId } else target.entries,
-                skippedOccurrences = if (deleteEntries) {
-                    target.skippedOccurrences.filterNot { it.startsWith("$ruleId|") }
-                } else target.skippedOccurrences,
+            val targetIds = result.periods.filter { it.id == target.id || it.start > target.end }.map { it.id }.toSet()
+            result = result.copy(
+                periods = result.periods.map { period ->
+                    if (period.id !in targetIds) period else period.copy(
+                        rules = period.rules.filterNot { it.id == ruleId },
+                        allowanceId = if (period.allowanceId == ruleId) null else period.allowanceId,
+                        entries = if (deleteEntries) period.entries.filterNot { it.ruleId == ruleId } else period.entries,
+                        skippedOccurrences = if (deleteEntries) {
+                            period.skippedOccurrences.filterNot { it.startsWith("$ruleId|") }
+                        } else period.skippedOccurrences,
+                    )
+                },
             )
-            result = result.replace(nextPeriod)
         }
         return result
     }

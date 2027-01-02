@@ -14,14 +14,14 @@ import java.util.zip.ZipOutputStream
 internal class LedgerStore(private val file: File) {
     private val storage = AtomicFile(file)
 
-    fun exists() = file.exists() || File(file.path + ".bak").exists()
+    fun exists() = synchronized(lock) { file.exists() || File(file.path + ".bak").exists() }
 
-    fun load(): Ledger {
+    fun load(): Ledger = synchronized(lock) {
         val raw = JSONObject(storage.readFully().toString(Charsets.UTF_8))
-        return decodeBackup(raw)
+        decodeBackup(raw)
     }
 
-    fun loadAndMigrateIfNeeded(): Ledger {
+    fun loadAndMigrateIfNeeded(): Ledger = synchronized(lock) {
         val raw = JSONObject(storage.readFully().toString(Charsets.UTF_8))
         val rem = raw.optJSONObject("state")?.optJSONObject("reminder")
         val needsMigration = rem == null ||
@@ -32,10 +32,10 @@ internal class LedgerStore(private val file: File) {
         if (needsMigration) {
             save(decoded)
         }
-        return decoded
+        decoded
     }
 
-    fun save(ledger: Ledger) {
+    fun save(ledger: Ledger) = synchronized(lock) {
         val bytes = encodeBackup(ledger).toByteArray(Charsets.UTF_8)
         val output = storage.startWrite()
         try {
@@ -45,6 +45,10 @@ internal class LedgerStore(private val file: File) {
             storage.failWrite(output)
             throw error
         }
+    }
+
+    companion object {
+        val lock = Any()
     }
 }
 
@@ -238,10 +242,19 @@ private fun legacyKind(type: String) = when (type) {
     else -> error("알 수 없는 거래 유형이에요.")
 }
 
+private const val MAX_ID_LEN = 128
+private const val MAX_TEXT_LEN = 200
+private const val MAX_MEMO_LEN = 2000
+
 private fun validate(ledger: Ledger) {
     fun checkRules(rules: List<Rule>, allowanceId: String?) {
         require(rules.distinctBy { it.id }.size == rules.size)
-        require(rules.all { it.id.isNotBlank() && it.name.isNotBlank() && it.day in 1..31 && it.amount in 1..MAX_AMOUNT })
+        require(rules.all {
+            it.id.isNotBlank() && it.id.length <= MAX_ID_LEN &&
+                it.name.isNotBlank() && it.name.length <= MAX_TEXT_LEN &&
+                it.account.length <= MAX_TEXT_LEN &&
+                it.day in 1..31 && it.amount in 1..MAX_AMOUNT
+        })
         require(allowanceId == null || rules.any { it.id == allowanceId && it.kind == Kind.INCOME })
     }
     require(ledger.spendBudget in 1..MAX_AMOUNT)
@@ -253,12 +266,19 @@ private fun validate(ledger: Ledger) {
     require(ledger.periods.zipWithNext().all { (left, right) -> left.end < right.start })
     val entryIds = mutableSetOf<String>()
     for (period in ledger.periods) {
-        require(period.id.isNotBlank() && period.title.isNotBlank() && period.month.year in 1900..9999)
+        require(
+            period.id.isNotBlank() && period.id.length <= MAX_ID_LEN &&
+                period.title.isNotBlank() && period.title.length <= MAX_TEXT_LEN &&
+                period.month.year in 1900..9999
+        )
         require(period.start >= FIRST_DATE && period.end in period.start..LAST_DATE)
         require(period.carry in -MAX_AMOUNT..MAX_AMOUNT)
         checkRules(period.rules, period.allowanceId)
         require(period.entries.all {
-            it.id.isNotBlank() && entryIds.add(it.id) && it.name.isNotBlank() && it.date in period.start..period.end &&
+            it.id.isNotBlank() && it.id.length <= MAX_ID_LEN && entryIds.add(it.id) &&
+                it.name.isNotBlank() && it.name.length <= MAX_TEXT_LEN &&
+                it.account.length <= MAX_TEXT_LEN && it.memo.length <= MAX_MEMO_LEN &&
+                it.date in period.start..period.end &&
                 it.amount in 1..MAX_AMOUNT && (it.due == null || it.ruleId != null && it.due in FIRST_DATE..LAST_DATE)
         })
     }

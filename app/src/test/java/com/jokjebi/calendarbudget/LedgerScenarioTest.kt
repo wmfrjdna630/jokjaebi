@@ -559,5 +559,53 @@ class LedgerScenarioTest {
         assertTrue(updated.skippedOccurrences.isEmpty())
     }
 
+    @Test
+    fun preservesSameDayPrepaidEntryWhenRuleIsEdited() {
+        val today = date("2026-12-10")
+        val phone = Rule("phone", "통신비", Kind.EXPENSE, 25, 24_000L, "하나은행")
+        var ledger = Ledger(rules = listOf(phone))
+            .startPeriod(YearMonth.of(2026, 12), "12월 생활비", date("2026-12-01"), 100_000L, today)
+        val dec = checkNotNull(ledger.latest)
+        val bill = dec.entries.single { it.ruleId == phone.id }
+        ledger = ledger.saveEntry(dec, bill.copy(date = today, amount = 22_000L), today, prepay = true)
+            .saveRule(phone.copy(amount = 25_000L, day = 26), false, today, applyToCurrent = true, targetPeriodId = dec.id)
+        val after = checkNotNull(ledger.latest).entries.single { it.ruleId == phone.id }
+        assertEquals(today, after.date)
+        assertEquals(date("2026-12-25"), after.due)
+        assertEquals(22_000L, after.amount)
+    }
+
+    @Test
+    fun deleteRulePropagatesToAlreadyCreatedFuturePeriods() {
+        val today = date("2026-12-10")
+        val sub = Rule("sub", "구독", Kind.EXPENSE, 15, 15_000L, "")
+        var ledger = Ledger(rules = listOf(sub))
+            .startPeriod(YearMonth.of(2026, 12), "12월", date("2026-12-01"), 100_000L, today)
+            .startPeriod(YearMonth.of(2027, 1), "1월", date("2027-01-01"), 100_000L, today)
+        val dec = ledger.periods[0]
+        ledger = ledger.deleteRule(sub.id, periodId = dec.id, deleteEntries = true)
+        assertTrue(ledger.rules.isEmpty())
+        assertTrue(ledger.periods[0].rules.none { it.id == sub.id })
+        assertTrue(ledger.periods[0].entries.none { it.ruleId == sub.id })
+        assertTrue(ledger.periods[1].rules.none { it.id == sub.id })
+        assertTrue(ledger.periods[1].entries.none { it.ruleId == sub.id })
+    }
+
+    @Test
+    fun rejectsOversizedTextFieldsDuringBackupDecode() {
+        val today = date("2026-12-10")
+        val ledger = Ledger()
+            .startPeriod(YearMonth.of(2026, 12), "12월", date("2026-12-01"), 0L, today)
+        val raw = JSONObject(encodeBackup(ledger))
+        raw.getJSONObject("state").getJSONArray("periods").getJSONObject(0).put("title", "가".repeat(250))
+        var threw = false
+        try {
+            decodeBackup(raw)
+        } catch (_: IllegalArgumentException) {
+            threw = true
+        }
+        assertTrue(threw)
+    }
+
     private fun date(value: String) = LocalDate.parse(value)
 }
