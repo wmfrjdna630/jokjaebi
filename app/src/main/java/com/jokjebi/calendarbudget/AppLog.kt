@@ -28,6 +28,7 @@ internal object AppLog {
         "MainActivity.kt", "Ledger.kt", "LedgerFiles.kt", "AlarmScheduler.kt", "ReminderReceiver.kt",
         "CloudSync.kt", "GeminiScreenshotImport.kt", "BankNotificationListenerService.kt", "TransactionNotificationParser.kt",
         "DetectedEntryStore.kt", "DetectedEntryNotifications.kt", "OverlayPopupController.kt",
+        "BudgetWidgetConfig.kt", "BudgetWidgetSnapshot.kt", "BudgetWidgetUpdater.kt", "BudgetWidgetProvider.kt",
     )
     private val webLocation = Regex("(?:app|ledger|files|batch-import|cloud-sync|sync-model|admin|logger)\\.js:[1-9]\\d{0,5}")
     private val webEvents = mapOf(

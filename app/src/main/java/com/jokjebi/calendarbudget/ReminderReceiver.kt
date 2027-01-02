@@ -33,6 +33,7 @@ class ReminderReceiver : BroadcastReceiver() {
                 }
                 runCatching { AlarmScheduler.scheduleNext(appContext, ledger) }
                     .onFailure { AppLog.e(appContext, "Alarm", "alarm.schedule", it) }
+                BudgetWidgetUpdater.refreshAll(appContext)
             } finally {
                 pending.finish()
             }

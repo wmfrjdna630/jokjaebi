@@ -139,6 +139,7 @@ internal object DetectedEntryStore {
         }
         entries.filter { old -> nextEntries.none { it.id == old.id } }.forEach { DetectedEntryNotifications.cancel(context, it.id) }
         scheduleExpiry(context, nextEntries)
+        BudgetWidgetUpdater.refreshAll(context)
         return Capture(entry, true)
     }
 
@@ -155,6 +156,7 @@ internal object DetectedEntryStore {
         }
         DetectedEntryNotifications.cancel(context, id)
         scheduleExpiry(context, remaining)
+        BudgetWidgetUpdater.refreshAll(context)
         return true
     }
 
@@ -167,6 +169,7 @@ internal object DetectedEntryStore {
         }
         entries.forEach { DetectedEntryNotifications.cancel(context, it.id) }
         scheduleExpiry(context, emptyList())
+        BudgetWidgetUpdater.refreshAll(context)
         return true
     }
 
@@ -189,6 +192,7 @@ internal object DetectedEntryStore {
         if (valid.size != entries.size) {
             writeEntries(prefs, valid).apply()
             entries.filter { it.receivedAt <= now - retentionMillis }.forEach { DetectedEntryNotifications.cancel(context, it.id) }
+            BudgetWidgetUpdater.refreshAll(context)
         }
         return valid
     }

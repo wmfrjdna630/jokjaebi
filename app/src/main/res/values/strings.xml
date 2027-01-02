@@ -2,5 +2,13 @@
 <resources>
     <string name="app_name">족제비 가계부</string>
     <string name="detected_popup_queue">+%1$d건 대기</string>
+    <string name="widget_budget_label">소비 현황 (5×1)</string>
+    <string name="widget_budget_description">자유 소비 가능 금액과 소비 가능 횟수를 확인하고 + 버튼으로 빠르게 내역을 추가해요.</string>
+    <string name="widget_quick_add_desc">거래 빠르게 추가</string>
+    <string name="widget_preview_header">소비 가능 · D-12</string>
+    <string name="widget_preview_amount">384,000원</string>
+    <string name="widget_preview_count">7회</string>
+    <string name="widget_preview_count_sub">+3.4만 · 1회 5만</string>
+    <string name="widget_test_badge">TEST</string>
     <color name="paper">#FBF6F7</color>
 </resources>
