@@ -6,26 +6,40 @@ import android.content.Intent
 import java.io.File
 import java.time.LocalDate
 import java.time.ZoneId
+import java.util.concurrent.Executors
 
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        val store = LedgerStore(File(context.filesDir, "ledger.json"))
-        if (!store.exists()) return
-        val ledger = runCatching { store.loadAndMigrateIfNeeded() }.getOrElse {
-            AppLog.e(context, "Alarm", if (intent.action == AlarmScheduler.ACTION_REMINDER) "alarm.deliver" else "alarm.boot", it)
-            return
-        }
+        val pending = goAsync()
+        val appContext = context.applicationContext
+        val action = intent.action
+        val dateText = intent.getStringExtra(AlarmScheduler.EXTRA_TRIGGER_DATE)
+        executor.execute {
+            try {
+                val store = LedgerStore(File(appContext.filesDir, "ledger.json"))
+                if (!store.exists()) return@execute
+                val ledger = runCatching { store.loadAndMigrateIfNeeded() }.getOrElse {
+                    AppLog.e(appContext, "Alarm", if (action == AlarmScheduler.ACTION_REMINDER) "alarm.deliver" else "alarm.boot", it)
+                    return@execute
+                }
 
-        if (intent.action == AlarmScheduler.ACTION_REMINDER) {
-            val dateText = intent.getStringExtra(AlarmScheduler.EXTRA_TRIGGER_DATE)
-            val triggerDate = runCatching { LocalDate.parse(dateText.orEmpty()) }.getOrElse {
-                AppLog.w(context, "Alarm", "alarm.date", it)
-                LocalDate.now(ZoneId.of("Asia/Seoul"))
+                if (action == AlarmScheduler.ACTION_REMINDER) {
+                    val triggerDate = runCatching { LocalDate.parse(dateText.orEmpty()) }.getOrElse {
+                        AppLog.w(appContext, "Alarm", "alarm.date", it)
+                        LocalDate.now(ZoneId.of("Asia/Seoul"))
+                    }
+                    runCatching { AlarmScheduler.postDueNotifications(appContext, ledger, triggerDate) }
+                        .onFailure { AppLog.e(appContext, "Alarm", "alarm.deliver", it) }
+                }
+                runCatching { AlarmScheduler.scheduleNext(appContext, ledger) }
+                    .onFailure { AppLog.e(appContext, "Alarm", "alarm.schedule", it) }
+            } finally {
+                pending.finish()
             }
-            runCatching { AlarmScheduler.postDueNotifications(context, ledger, triggerDate) }
-                .onFailure { AppLog.e(context, "Alarm", "alarm.deliver", it) }
         }
-        runCatching { AlarmScheduler.scheduleNext(context, ledger) }
-            .onFailure { AppLog.e(context, "Alarm", "alarm.schedule", it) }
+    }
+
+    companion object {
+        private val executor = Executors.newSingleThreadExecutor()
     }
 }

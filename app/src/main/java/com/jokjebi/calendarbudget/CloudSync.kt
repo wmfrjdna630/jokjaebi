@@ -69,21 +69,30 @@ internal class CloudSync(private val context: Context) {
             fail("Google 로그인 주소를 확인하지 못했어요.")
         }
         val pending = JSONObject().put("verifier", verifier).put("state", state).put("createdAt", System.currentTimeMillis())
-        write(googlePending, pending.toString().toByteArray(Charsets.UTF_8))
+        synchronized(credentialLock) {
+            writeEncrypted(googlePending, pending)
+        }
         response
     }
 
-    fun finishGoogleLogin(uri: Uri): JSONObject = result("Auth", "auth.google") {
-        val pending = try {
-            JSONObject(googlePending.readFully().toString(Charsets.UTF_8))
-        } catch (_: FileNotFoundException) {
-            throw CloudException("invalid_google_auth", "진행 중인 Google 로그인이 없어요.")
+    fun hasMatchingGoogleState(state: String?): Boolean {
+        if (state.isNullOrBlank()) return false
+        return synchronized(credentialLock) {
+            val pending = runCatching { readEncrypted(googlePending) }.getOrNull() ?: return@synchronized false
+            val age = System.currentTimeMillis() - pending.optLong("createdAt", -1L)
+            age in 0..22 * 60_000L && pending.optString("state") == state
         }
+    }
+
+    fun finishGoogleLogin(uri: Uri): JSONObject = result("Auth", "auth.google") {
+        val pending = synchronized(credentialLock) {
+            readEncrypted(googlePending)
+        } ?: throw CloudException("invalid_google_auth", "진행 중인 Google 로그인이 없어요.")
         val age = System.currentTimeMillis() - pending.getLong("createdAt")
         if (age !in 0..22 * 60_000L || uri.getQueryParameters("state").singleOrNull() != pending.getString("state")) {
             throw CloudException("invalid_google_auth", "Google 로그인 요청을 확인하지 못했어요. 앱에서 다시 시작해 주세요.")
         }
-        googlePending.delete()
+        synchronized(credentialLock) { googlePending.delete() }
         when (uri.getQueryParameter("error")) {
             "cancelled" -> throw CloudException("google_cancelled", "Google 로그인을 취소했어요.")
             "google_failed" -> fail("Google 계정을 확인하지 못했어요. 다시 시도해 주세요.")
@@ -250,16 +259,35 @@ internal class CloudSync(private val context: Context) {
 
     private data class Config(val origin: String, val token: String, val google: Boolean = false)
 
-    private fun readCredentials(): Config? = synchronized(credentialLock) {
+    private fun readEncrypted(file: AtomicFile): JSONObject? {
         val bytes = try {
-            credentials.readFully()
+            file.readFully()
         } catch (_: FileNotFoundException) {
             return null
         }
         try {
             val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, bytes.copyOfRange(0, IV_BYTES)))
-            val json = JSONObject(cipher.doFinal(bytes, IV_BYTES, bytes.size - IV_BYTES).toString(Charsets.UTF_8))
+            return JSONObject(cipher.doFinal(bytes, IV_BYTES, bytes.size - IV_BYTES).toString(Charsets.UTF_8))
+        } catch (error: Exception) {
+            throw CredentialException(error)
+        }
+    }
+
+    private fun writeEncrypted(file: AtomicFile, json: JSONObject) {
+        try {
+            val cipher = Cipher.getInstance(TRANSFORMATION)
+            cipher.init(Cipher.ENCRYPT_MODE, key())
+            check(cipher.iv.size == IV_BYTES)
+            write(file, cipher.iv + cipher.doFinal(json.toString().toByteArray(Charsets.UTF_8)))
+        } catch (error: Exception) {
+            throw CredentialException(error)
+        }
+    }
+
+    private fun readCredentials(): Config? = synchronized(credentialLock) {
+        val json = readEncrypted(credentials) ?: return null
+        try {
             Config(normalizeOrigin(json.getString("url")), json.getString("token"), json.optBoolean("google"))
         } catch (error: Exception) {
             throw CredentialException(error)
@@ -267,15 +295,10 @@ internal class CloudSync(private val context: Context) {
     }
 
     private fun writeCredentials(config: Config) {
-        try {
-            val json = JSONObject().put("url", config.origin).put("token", config.token).put("google", config.google).toString()
-            val cipher = Cipher.getInstance(TRANSFORMATION)
-            cipher.init(Cipher.ENCRYPT_MODE, key())
-            check(cipher.iv.size == IV_BYTES)
-            write(credentials, cipher.iv + cipher.doFinal(json.toByteArray(Charsets.UTF_8)))
-        } catch (error: Exception) {
-            throw CredentialException(error)
-        }
+        writeEncrypted(
+            credentials,
+            JSONObject().put("url", config.origin).put("token", config.token).put("google", config.google),
+        )
     }
 
     private fun key(): SecretKey {
