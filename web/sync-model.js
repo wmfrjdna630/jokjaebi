@@ -66,5 +66,65 @@
     return result;
   }
 
-  global.JokjebiSyncModel = { flatten, inflate, diff, apply };
+  function reconcile(entities) {
+    const result = Object.assign(Object.create(null), entities);
+    const periodsByMonth = new Map();
+    const survivingPeriods = new Map();
+    for (const [entityKey, value] of Object.entries(result)) {
+      let parsed;
+      try { parsed = JSON.parse(entityKey); } catch { continue; }
+      const [type, id] = parsed;
+      if (type !== 'period' || !value || value.id !== id) continue;
+      if (!periodsByMonth.has(value.month)) periodsByMonth.set(value.month, []);
+      periodsByMonth.get(value.month).push({ key: entityKey, value });
+    }
+    const remappedPeriodIds = new Map();
+    for (const list of periodsByMonth.values()) {
+      list.sort((a, b) => a.value.id.localeCompare(b.value.id));
+      const canonical = list[0];
+      let mergedRules = Array.isArray(canonical.value.rules) ? [...canonical.value.rules] : [];
+      const seenRuleIds = new Set(mergedRules.map((r) => r.id));
+      const mergedSkipped = new Set(canonical.value.skippedOccurrences || []);
+      for (let i = 1; i < list.length; i++) {
+        const dup = list[i];
+        remappedPeriodIds.set(dup.value.id, canonical.value.id);
+        for (const r of dup.value.rules || []) {
+          if (!seenRuleIds.has(r.id)) {
+            seenRuleIds.add(r.id);
+            mergedRules.push(r);
+          }
+        }
+        for (const s of dup.value.skippedOccurrences || []) mergedSkipped.add(s);
+        delete result[dup.key];
+      }
+      const nextPeriod = { ...canonical.value, rules: mergedRules, skippedOccurrences: Array.from(mergedSkipped) };
+      result[canonical.key] = nextPeriod;
+      survivingPeriods.set(canonical.value.id, nextPeriod);
+    }
+    const periodList = Array.from(survivingPeriods.values());
+    for (const [entityKey, value] of Object.entries(result)) {
+      let parsed;
+      try { parsed = JSON.parse(entityKey); } catch { continue; }
+      const [type, id] = parsed;
+      if (type !== 'entry' || !value || value.id !== id) continue;
+      let targetPeriodId = remappedPeriodIds.get(value.periodId) || value.periodId;
+      let target = survivingPeriods.get(targetPeriodId);
+      if (!target || value.date < target.start || value.date > target.end) {
+        const fallback = periodList.find((p) => value.date >= p.start && value.date <= p.end);
+        if (fallback) {
+          target = fallback;
+          targetPeriodId = fallback.id;
+        } else {
+          delete result[entityKey];
+          continue;
+        }
+      }
+      if (targetPeriodId !== value.periodId) {
+        result[entityKey] = { ...value, periodId: targetPeriodId };
+      }
+    }
+    return result;
+  }
+
+  global.JokjebiSyncModel = { flatten, inflate, diff, apply, reconcile };
 })(globalThis);

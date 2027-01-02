@@ -54,6 +54,7 @@
     global.jokjebiCloudResponse = (id, raw) => {
       const handler = requests.get(id);
       if (!handler) return;
+      clearTimeout(handler.timer);
       requests.delete(id);
       try {
         const payload = JSON.parse(raw);
@@ -67,10 +68,16 @@
     function request(action, body = {}) {
       return new Promise((resolve, reject) => {
         const id = ++nextId;
-        requests.set(id, { resolve, reject });
+        const timeoutMs = action === 'vision' ? 100_000 : 35_000;
+        const timer = setTimeout(() => {
+          if (!requests.delete(id)) return;
+          reject(Object.assign(new Error('서버 응답 시간이 초과됐어요. 잠시 후 다시 시도해 주세요.'), { code: 'timeout' }));
+        }, timeoutMs);
+        requests.set(id, { resolve, reject, timer });
         try {
           bridge.cloudRequest(id, action, JSON.stringify(body));
         } catch (error) {
+          clearTimeout(timer);
           requests.delete(id);
           reject(error);
         }
@@ -173,14 +180,14 @@
       const pulled = await request('pull', { since: meta.revision });
       if (!app.canSync()) return;
 
-      const baseline = M.flatten(M.inflate(M.apply(meta.baseline, pulled.changes)));
+      const baseline = M.flatten(M.inflate(M.reconcile(M.apply(meta.baseline, pulled.changes))));
       const local = M.flatten(app.ledger());
       const serverTimes = new Map(pulled.changes.map((change) => [change.key, change.updatedAt]));
       const localEdits = M.diff(reference, local).filter(({ key }) => {
         const updatedAt = meta.editTimes[key];
         return updatedAt === undefined || (serverTimes.get(key) ?? 0) <= updatedAt;
       });
-      const merged = M.apply(baseline, localEdits);
+      const merged = M.reconcile(M.apply(baseline, localEdits));
       M.inflate(merged);
       const editTimes = Object.fromEntries(localEdits.map(({ key }) => [key, meta.editTimes[key] ?? Date.now()]));
       const newest = { ...meta, baseline, revision: pulled.revision, pending: null, editTimes,
